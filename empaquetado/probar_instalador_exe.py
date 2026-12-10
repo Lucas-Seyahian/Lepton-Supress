@@ -44,6 +44,22 @@ INICIO_SI = "Lepton Supress se va a abrir sola al prender la computadora. Se pue
 resultados: list[tuple[str, bool, str]] = []
 
 
+def version_esperada() -> str:
+    """La versión de lepton_supress\\version.py (leída como texto, igual que armar.py)."""
+    import re
+    texto = (AQUI.parent / "lepton_supress" / "version.py").read_text(encoding="utf-8")
+    return re.search(r'^__version__\s*=\s*"([^"]*)"', texto, re.M).group(1)
+
+
+def propiedades_exe(ruta: Path) -> tuple[str, str]:
+    """(versión de archivo, versión de producto) de las propiedades del .exe (solo lee)."""
+    ps = "$i=(Get-Item -LiteralPath $env:LEPTON_ARG).VersionInfo; $i.FileVersion + '|' + $i.ProductVersion"
+    r = subprocess.run([POWERSHELL, "-NoProfile", "-Command", ps], capture_output=True, text=True,
+                       env=dict(os.environ, LEPTON_ARG=str(ruta)))
+    partes = r.stdout.strip().split("|")
+    return (partes[0], partes[1]) if len(partes) == 2 else ("", "")
+
+
 def registrar(nombre, ok, detalle=""):
     resultados.append((nombre, bool(ok), detalle))
     print(f"[{'OK ' if ok else 'MAL'}] {nombre}" + (f"  ({detalle})" if detalle else ""), flush=True)
@@ -141,6 +157,10 @@ def main():
     (tmp / "AppData" / "Local").mkdir(parents=True)
     print(f"Carpeta de prueba: {tmp}  (instalador: {EXE.stat().st_size / 1048576:.0f} MB)")
     print(f"Clave de registro de prueba: HKCU\\{CLAVE_PRUEBAS}\n", flush=True)
+    version = version_esperada()
+    archivo, producto = propiedades_exe(EXE)
+    registrar("0. propiedades del instalador .exe: versión de archivo y de producto",
+              archivo == version + ".0" and producto == version, f"archivo {archivo!r}, producto {producto!r}")
     try:
         admin = compilar_ayudante_prueba(tmp)
         if not a.solo_cable:
@@ -230,6 +250,22 @@ def probar_completo(tmp: Path, admin: Path):
     registrar("1. pantalla final: nombre, inicio automático y «Abrir Lepton Supress ahora»",
               "PANTALLA [Listo]" in log and NOMBRE_OK in log and INICIO_SI in log
               and "BOTONES: Abrir Lepton Supress ahora | Cerrar" in log)
+    version = version_esperada()
+    vtxt = destino / "version.txt"
+    leida = vtxt.read_text(encoding="utf-8") if vtxt.is_file() else None
+    registrar("1. version.txt en la carpeta instalada (solo el número, el de version.py)", leida == version,
+              f"{leida!r}, esperada {version}")
+    registrar("1. el registro y la pantalla final dicen la versión",
+              f"=== Instalador de Lepton Supress {version} ===" in log
+              and f"Lepton Supress quedó instalada (versión {version})." in log and "VERSION_ANTERIOR=" not in log)
+    archivo, producto = propiedades_exe(destino / "admin" / "LeptonSupressAdmin.exe")
+    registrar("1. propiedades del ayudante instalado: misma versión", archivo == version + ".0" and producto == version,
+              f"archivo {archivo!r}, producto {producto!r}")
+    r = subprocess.run([str(exe_app), "-m", "lepton_supress", "--version"], env=env, cwd=str(destino),
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    registrar("1. LeptonSupress.exe instalado responde --version (sin abrir nada)",
+              r.returncode == 0 and (r.stdout + r.stderr).strip() == f"Lepton Supress {version}",
+              f"código {r.returncode}, '{(r.stdout + r.stderr).strip()}'")
     restos = list((tmp / "t").glob("LS-*"))
     registrar("1. se borró la carpeta temporal del instalador", not restos, ", ".join(p.name for p in restos))
     # Se abrió la app (con ventana, offscreen): esperar a que esté y cerrarla limpio con --salir.
@@ -262,6 +298,9 @@ def probar_completo(tmp: Path, admin: Path):
     a2 = archivo_kv(tmp / "audio lepton.txt", cable="si", nombre_lepton="si")
     rc, log = correr(tmp, "1 actualizar", rutas + ["--simular-audio", str(a2)] + adm, env)
     registrar("1. volver a instalar encima (actualizar)", rc == 0 and exe_app.is_file(), f"código {rc}")
+    registrar("1. actualizar a la misma versión: la pantalla final dice la versión (sin «de X a Y»)",
+              f"VERSION_ANTERIOR={version}" in log and f"Lepton Supress quedó instalada (versión {version})." in log
+              and "se actualizó de la versión" not in log)
     registrar("1. actualizar: respeta el inicio automático (activado) y conserva marca y nombre original",
               "INICIO_AUTOMATICO=respetado:si" in log and INICIO_SI in log
               and (destino / "inicio_automatico.txt").is_file() and (destino / "nombre_original_microfono.txt").is_file()
@@ -272,11 +311,16 @@ def probar_completo(tmp: Path, admin: Path):
     r = subprocess.run([str(destino / "python" / "python.exe"), "-c",
                         "import sys; from lepton_supress.ui.inicio_windows import desactivar; desactivar()"],
                        env=env, cwd=str(destino), capture_output=True, text=True, timeout=60)
+    (destino / "version.txt").write_text("0.9.0", encoding="utf-8")    # como si fuera una versión anterior
     rc, log = correr(tmp, "1 actualizar apagado", rutas + ["--simular-audio", str(a2)] + adm, env)
     registrar("1. si el usuario lo había apagado, al actualizar queda apagado",
               rc == 0 and r.returncode == 0 and "INICIO_AUTOMATICO=respetado:no" in log
               and valor_reg(CLAVE_PRUEBAS + "\\Run", "LeptonSupress") is None
               and "quedó apagado, como lo tenías" in log, f"código {rc}")
+    leida = vtxt.read_text(encoding="utf-8") if vtxt.is_file() else None
+    registrar("1. actualizar desde otra versión: la pantalla final dice «de la X a la Y» y queda el version.txt nuevo",
+              f"Lepton Supress se actualizó de la versión 0.9.0 a la {version}." in log and leida == version,
+              f"version.txt: {leida!r}")
 
 
 # ------------------------------------------------------------------------------------------------

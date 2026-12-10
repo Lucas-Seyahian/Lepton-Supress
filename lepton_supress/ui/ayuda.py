@@ -3,7 +3,7 @@ Instructivo "Cómo conectar Lepton Supress con Meet, Zoom o Teams".
 
 Se usa de dos formas: como panel dentro de la ventana (cuando falta el
 micrófono virtual) y como ventanita de ayuda (botón "Ayuda", que además tiene
-el bloque "Acerca de" con el logo de Lepton Sistemas).
+el bloque "Acerca de" con el logo de Lepton Sistemas y la versión).
 
 El micrófono virtual (VB-CABLE) lo instala el instalador de Lepton Supress. La
 app en sí no descarga ni instala nada: solo explica y ofrece abrir la página
@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QLabel,
 from lepton_supress.contrato import NOMBRE_APP
 from lepton_supress.ui import estilo
 from lepton_supress.ui.widgets import Tarjeta
+from lepton_supress.version import __version__
 
 URL_VB_CABLE = "https://vb-audio.com/Cable/"
 
@@ -72,6 +73,7 @@ PROBAR_TEXTO = ("Podés escucharte por tus auriculares y comparar tu voz con y "
 PROBAR_BOTON = "Probar escuchándome"
 
 ACERCA_DE = f"{NOMBRE_APP} es un producto de Lepton Sistemas."
+VERSION = f"Versión {__version__}"
 
 
 def nombre_para_textos(nombre_virtual: Optional[str], falta_cable: bool) -> str:
@@ -249,6 +251,11 @@ class DialogoAyuda(QDialog):
         texto.setWordWrap(True)
         texto.setAlignment(Qt.AlignCenter)
         acerca.capa.addWidget(texto)
+        self.version = QLabel(VERSION)
+        self.version.setObjectName("version")
+        self.version.setAlignment(Qt.AlignCenter)
+        self.version.setTextInteractionFlags(Qt.TextSelectableByMouse)   # se puede copiar
+        acerca.capa.addWidget(self.version)
         capa.addWidget(acerca)
 
         botones = QDialogButtonBox(QDialogButtonBox.Close)

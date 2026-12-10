@@ -9,6 +9,9 @@
     la marca está, respeta lo que el usuario haya elegido en Ajustes (no lo toca).
     Informa el resultado en una línea "INICIO_AUTOMATICO=activado|respetado:si|respetado:no|error:<motivo>"
     (la lee el instalador .exe).
+  - Versión: la nueva está en <programa>\version.txt (lo escribe armar.py) y queda en la carpeta
+    instalada. Informa "VERSION=<nueva>" y, al actualizar, "VERSION_ANTERIOR=<la que había>" (solo si
+    había un version.txt válido); el instalador .exe las usa en la pantalla final.
   - Al actualizar conserva (no los borra el /MIR): inicio_automatico.txt, nombre_original_microfono.txt
     y registro_admin.txt (los dos últimos los escribe admin\LeptonSupressAdmin.exe).
 
@@ -68,6 +71,12 @@ try {
         }
     }
 
+    # Versión nueva y la que estaba instalada (se lee ANTES de copiar, porque la copia la reemplaza).
+    $version = Get-VersionDe $Origen
+    $versionAnterior = if ($yaEstaba) { Get-VersionDe $Destino } else { '' }
+    if ($version) { Write-Host "VERSION=$version" }
+    if ($versionAnterior) { Write-Host "VERSION_ANTERIOR=$versionAnterior" }
+
     Write-Host 'Copiando archivos (puede tardar un minuto)...'
     New-Item -ItemType Directory -Force -Path $Destino | Out-Null
     # /MIR deja la carpeta igual a la nueva versión (borra lo que sobró de la anterior).
@@ -98,10 +107,17 @@ try {
         default        { 'No se pudo activar que Lepton Supress se abra sola al prender la computadora. Se puede activar en Ajustes.' }
     }
 
+    $textoListo = if ($versionAnterior -and $version -and $versionAnterior -ne $version) {
+        "Lepton Supress se actualizó de la versión $versionAnterior a la $version."
+    } elseif ($version) {
+        "Lepton Supress quedó instalada (versión $version)."
+    } else {
+        'Lepton Supress quedó instalada.'
+    }
     Write-Host ''
-    Write-Host 'Lepton Supress quedó instalada.'
+    Write-Host $textoListo
     if (-not $SinPreguntas) {
-        $msj = "Lepton Supress quedó instalada.`n`nTiene un acceso directo en el Escritorio y en el menú Inicio.`n$textoInicio`n`n" +
+        $msj = "$textoListo`n`nTiene un acceso directo en el Escritorio y en el menú Inicio.`n$textoInicio`n`n" +
                "Recordá: para usarla en las llamadas hace falta el micrófono virtual VB-CABLE (ver la 'Guía de Lepton Supress').`n`n¿La abro ahora?"
         if (Read-SiNo $msj $false) {
             Start-Process -FilePath $exe -ArgumentList '-m', 'lepton_supress' -WorkingDirectory $Destino

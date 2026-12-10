@@ -17,6 +17,7 @@ Resultado:
         Guía de Lepton Supress.pdf             <- instructivo oficial (de guia\\)
         VB-CABLE\\VBCABLE_Driver_Pack46.zip     <- paquete oficial de VB-Audio, tal cual (si está)
         programa\\                        <- lo que se copia a %LOCALAPPDATA%\\Programs\\LeptonSupress
+            version.txt                  <- solo el número de versión (de lepton_supress\\version.py)
             LeptonSupress.ico            <- copia de recursos\\icono.ico (también del instalador y del ayudante)
             admin\\LeptonSupressAdmin.exe <- ayudante: instala VB-CABLE verificado y renombra el micrófono
             python\\                      <- Python 3.11 "standalone" (el que bajó uv) + paquetes
@@ -30,6 +31,10 @@ Resultado:
 
 Siempre toma el código ACTUAL de lepton_supress\\ y recursos\\. No modifica nada fuera de
 distribucion\\ (lee .uv_python\\ y .venv\\ sin tocarlos).
+
+La versión sale de lepton_supress\\version.py (se lee como texto; tiene que ser N.N.N o el armado se
+frena). Se escribe en programa\\version.txt y se le pone al instalador .exe y al ayudante (propiedades
+del archivo y manifest) con un .cs chico que se genera en la carpeta temporal de compilación.
 """
 
 from __future__ import annotations
@@ -126,6 +131,7 @@ ICONO = RAIZ / "recursos" / "icono.ico"
 VBCABLE_SETUP = "VBCABLE_Setup_x64.exe"
 CSC = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "Microsoft.NET" / "Framework64" / "v4.0.30319" / "csc.exe"
 EXE_INSTALADOR = DIST_RAIZ / "Instalar Lepton Supress.exe"
+VERSION_PY = RAIZ / "lepton_supress" / "version.py"
 
 RUNTIME_VC = ["msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "msvcp140_codecvt_ids.dll",
               "concrt140.dll", "vcruntime140.dll", "vcruntime140_1.dll", "vcomp140.dll"]
@@ -133,6 +139,24 @@ RUNTIME_VC = ["msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "msvcp140_code
 
 def log(*a):
     print(*a, flush=True)
+
+
+def leer_version(ruta: Path = VERSION_PY) -> str:
+    """La versión de lepton_supress\\version.py, leída como TEXTO (sin importar el paquete).
+    Si no está o no tiene el formato N.N.N, el armado se frena con un mensaje claro."""
+    try:
+        texto = ruta.read_text(encoding="utf-8")
+    except OSError as e:
+        sys.exit(f"No se pudo leer la versión ({ruta}): {e}")
+    m = re.search(r'^__version__\s*=\s*["\']([^"\']*)["\']\s*$', texto, re.M)
+    if not m:
+        sys.exit(f'No se encontró la línea __version__ = "N.N.N" en {ruta}.')
+    version = m.group(1)
+    partes = version.split(".")
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version) or any(int(p) > 65535 for p in partes):
+        sys.exit(f'La versión "{version}" de {ruta} no es válida: tiene que ser tres números separados '
+                 f'por puntos (por ejemplo 1.0.0 o 1.2.3), cada uno de 0 a 65535.')
+    return version
 
 
 def tamano(ruta: Path) -> int:
@@ -303,7 +327,7 @@ def copiar_icono():
 
 
 def compilar_cs(fuente: Path, salida: Path, manifest: Path, icono: Path | None, refs: list[str],
-                definir: list[str] = ()):
+                definir: list[str] = (), extras: list[Path] = ()):
     """Compila con el csc.exe de .NET Framework 4 que trae Windows."""
     if not CSC.is_file():
         sys.exit(f"No está el compilador de C# de Windows: {CSC}")
@@ -311,23 +335,61 @@ def compilar_cs(fuente: Path, salida: Path, manifest: Path, icono: Path | None, 
             f"/win32manifest:{manifest}"] + [f"/r:{r}" for r in refs] + [f"/define:{d}" for d in definir]
     if icono:
         args.append(f"/win32icon:{icono}")
-    r = subprocess.run(args + [str(fuente)], capture_output=True, text=True, errors="replace")
+    r = subprocess.run(args + [str(fuente)] + [str(e) for e in extras], capture_output=True, text=True,
+                       errors="replace")
     if r.returncode != 0:
         log(r.stdout, r.stderr)
         sys.exit(f"No compiló {fuente.name}")
 
 
-def hacer_ayudante():
+def preparar_version(carpeta: Path, version: str, manifest: Path, titulo: str,
+                     espacio: str | None) -> tuple[Path, Path]:
+    """Genera, en la carpeta TEMPORAL de compilación (nunca en el repositorio):
+      - un .cs chico con la versión del ensamblado (propiedades del .exe: versión de archivo y de
+        producto) y, si se pide `espacio`, la clase VersionLepton.Texto que usa el programa;
+      - una copia del manifest con la misma versión (N.N.N.0) en assemblyIdentity.
+    Devuelve (archivo .cs, manifest)."""
+    cuatro = version + ".0"
+    lineas = ["// Generado por armar.py al compilar. No se edita: la versión sale de lepton_supress\\version.py.",
+              "using System.Reflection;",
+              f'[assembly: AssemblyTitle("{titulo}")]',
+              '[assembly: AssemblyProduct("Lepton Supress")]',
+              f'[assembly: AssemblyVersion("{cuatro}")]',
+              f'[assembly: AssemblyFileVersion("{cuatro}")]',
+              f'[assembly: AssemblyInformationalVersion("{version}")]']
+    if espacio:
+        lineas += [f"namespace {espacio}", "{",
+                   f'    static class VersionLepton {{ public const string Texto = "{version}"; }}', "}"]
+    cs = carpeta / f"version_{manifest.stem}.cs"
+    cs.write_text("\n".join(lineas) + "\n", encoding="utf-8")
+    texto = manifest.read_text(encoding="utf-8")
+    nuevo, n = re.subn(r'(<assemblyIdentity\s+version=")[^"]*(")', rf"\g<1>{cuatro}\g<2>", texto, count=1)
+    if n != 1:
+        sys.exit(f"No se encontró assemblyIdentity version=\"...\" en {manifest.name}.")
+    man = carpeta / manifest.name
+    man.write_text(nuevo, encoding="utf-8")
+    return cs, man
+
+
+def hacer_ayudante(version: str):
     """admin\\LeptonSupressAdmin.exe: instala VB-CABLE (verificado) y renombra el micrófono virtual."""
     log("6c) Ayudante del micrófono virtual (admin\\LeptonSupressAdmin.exe)")
     fuente = AQUI / "instalador_exe"
     (PROG / "admin").mkdir()
-    compilar_cs(fuente / "LeptonSupressAdmin.cs", PROG / "admin" / "LeptonSupressAdmin.exe",
-                fuente / "LeptonSupressAdmin.manifest", PROG / "LeptonSupress.ico", ["System.IO.Compression.dll"])
-    log(f"   {tamano(PROG / 'admin' / 'LeptonSupressAdmin.exe') / 1024:.0f} KB")
+    tmp = Path(os.environ["TEMP"]) / f"lepton-csc-admin-{os.getpid()}"
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir()
+    try:
+        cs, man = preparar_version(tmp, version, fuente / "LeptonSupressAdmin.manifest",
+                                   "Lepton Supress - ayudante del micrófono virtual", None)
+        compilar_cs(fuente / "LeptonSupressAdmin.cs", PROG / "admin" / "LeptonSupressAdmin.exe",
+                    man, PROG / "LeptonSupress.ico", ["System.IO.Compression.dll"], extras=[cs])
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    log(f"   {tamano(PROG / 'admin' / 'LeptonSupressAdmin.exe') / 1024:.0f} KB (versión {version})")
 
 
-def copiar_instaladores():
+def copiar_instaladores(version: str):
     log("6) Instalador, desinstalador, diagnóstico y textos")
     shutil.copytree(AQUI / "instalacion", PROG / "instalacion")
     for f in (AQUI / "lanzadores").iterdir():
@@ -346,7 +408,11 @@ def copiar_instaladores():
     shutil.copy2(GUIA_PDF, PROG / GUIA_PDF.name)
     (PROG / "LEPTON_SUPRESS.txt").write_text(
         "Carpeta de programa de Lepton Supress (la usa el instalador para reconocerla).\n"
+        f"Versión: {version}\n"
         f"Armado: {datetime.datetime.now():%Y-%m-%d %H:%M}\n", encoding="utf-8")
+    # Solo el número (sin salto de línea): queda en la carpeta instalada y lo lee el instalador
+    # al actualizar ("de la versión X a la Y").
+    (PROG / "version.txt").write_bytes(version.encode("ascii"))
 
 
 def sha256(ruta: Path) -> str:
@@ -416,18 +482,21 @@ def copiar_vbcable(sin_vbcable: bool) -> str:
     return f"incluido, SHA-256 {h}"
 
 
-def hacer_exe(zip_: Path):
+def hacer_exe(zip_: Path, version: str):
     """Instalador de un solo archivo: programa C# (compilado con el csc.exe de .NET Framework 4
     que trae Windows) + el .zip pegado al final + largo + marca "LEPTONZ1"."""
-    log("11) Instalador .exe de un solo archivo")
+    log(f"11) Instalador .exe de un solo archivo (versión {version})")
     fuente = AQUI / "instalador_exe"
     tmp = Path(os.environ["TEMP"]) / f"lepton-csc-{os.getpid()}"
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir()
     try:
         prog = tmp / "instalador.exe"
-        compilar_cs(fuente / "Instalador.cs", prog, fuente / "Instalador.manifest", PROG / "LeptonSupress.ico",
-                    ["System.IO.Compression.dll", "System.Windows.Forms.dll", "System.Drawing.dll"])
+        cs, man = preparar_version(tmp, version, fuente / "Instalador.manifest",
+                                   "Instalar Lepton Supress", "LeptonSupressInstalador")
+        compilar_cs(fuente / "Instalador.cs", prog, man, PROG / "LeptonSupress.ico",
+                    ["System.IO.Compression.dll", "System.Windows.Forms.dll", "System.Drawing.dll"],
+                    extras=[cs])
         borrar(EXE_INSTALADOR)
         largo = zip_.stat().st_size
         with open(EXE_INSTALADOR, "wb") as out:
@@ -530,6 +599,8 @@ def main():
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     t0 = time.time()
+    version = leer_version()       # lo primero: si no es N.N.N, se frena sin tocar nada
+    log(f"Lepton Supress, versión {version}")
     base = python_base()
     if sysconfig.get_python_version() != "3.11":
         log("Aviso: este script se probó con el Python 3.11 del venv.")
@@ -540,9 +611,9 @@ def main():
     copiar_app()
     copiar_runtime_vc()
     copiar_icono()
-    copiar_instaladores()
+    copiar_instaladores(version)
     estado_cable = copiar_vbcable(args.sin_vbcable)
-    hacer_ayudante()
+    hacer_ayudante(version)
     revisar_imports()
     precompilar()
     revisar_nombre_viejo()
@@ -552,13 +623,14 @@ def main():
     if not args.sin_zip:
         z = hacer_zip()
         log(f"   Zip: {mb(z.stat().st_size)}")
-        hacer_exe(z)
+        hacer_exe(z, version)
         # El programa del instalador guarda sus textos en UTF-16: se revisa también el .exe final.
         datos = EXE_INSTALADOR.read_bytes()[:-z.stat().st_size - 16]
         if any(m.encode(c) in datos for m in ("[COMPLETAR", "{CONTACTO_SOPORTE}") for c in ("utf-8", "utf-16-le")):
             borrar(EXE_INSTALADOR)
             sys.exit("El instalador .exe tiene textos sin completar: se borró.")
     log(f"VB-CABLE: {estado_cable}")
+    log(f"Versión: {version}")
     log(f"Listo en {time.time() - t0:.0f} s -> {DIST}")
 
 

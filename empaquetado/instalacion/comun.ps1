@@ -90,6 +90,18 @@ function Close-LeptonSupress([string]$Carpeta, [string]$Para, [string]$ExeSalir)
     return ((Get-ProcesosDe $Carpeta).Count -eq 0)
 }
 
+function Get-VersionDe([string]$Carpeta) {
+    # Número de versión del version.txt de esa carpeta ('' si no está o no tiene el formato N.N.N).
+    $archivo = Join-Path $Carpeta 'version.txt'
+    try {
+        if (Test-Path -LiteralPath $archivo) {
+            $v = ([IO.File]::ReadAllText($archivo)).Trim()
+            if ($v -match '^\d+\.\d+\.\d+$') { return $v }
+        }
+    } catch { }
+    return ''
+}
+
 function Test-CarpetaPrograma([string]$Carpeta) {
     Test-Path -LiteralPath (Join-Path $Carpeta $script:Marca)
 }

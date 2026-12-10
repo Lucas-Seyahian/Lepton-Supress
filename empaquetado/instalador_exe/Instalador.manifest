@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
+  <!-- La versión de abajo la reemplaza armar.py al compilar por la de lepton_supress\version.py
+       (N.N.N.0). La que está escrita acá no se usa en el .exe distribuido. -->
   <assemblyIdentity version="1.0.0.0" name="LeptonSupress.Instalador"/>
   <!-- asInvoker: corre con los permisos del usuario (sin cartel de administrador). Solo el ayudante
        LeptonSupressAdmin.exe se abre con "runas": para instalar VB-CABLE (y renombrar en la misma

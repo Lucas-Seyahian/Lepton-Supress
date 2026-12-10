@@ -33,12 +33,29 @@ def escritorio():
     return os.path.expanduser("~")
 
 
+def version_instalada():
+    """Versión de Lepton Supress (la del código instalado; si no, la de version.txt)."""
+    try:
+        from lepton_supress.version import __version__
+        return __version__
+    except Exception:
+        pass
+    try:
+        ruta = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "version.txt")
+        with open(ruta, encoding="utf-8") as f:
+            return f.read().strip() or "desconocida"
+    except Exception:
+        return "desconocida"
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    version = version_instalada()
     probar = "--probar" in sys.argv
     destino = os.environ.get("LEPTON_DIAGNOSTICO_CARPETA") or escritorio()
     archivo = os.path.join(destino, f"Diagnostico Lepton Supress {datetime.datetime.now():%Y-%m-%d %H-%M}.txt")
     print("Lepton Supress - diagnóstico de audio")
+    print(f"Versión: {version}")
     print("Primero lista tus dispositivos de sonido. Después mide si esta computadora llega a tiempo")
     print("con cada motor (alrededor de un minuto). Al final prueba el micrófono 5 segundos")
     print("(la salida va en silencio): cuando llegue ese momento, hablá cerca del micrófono.\n")
@@ -59,6 +76,7 @@ def main():
         print(lineas[-1])
     with open(archivo, "w", encoding="utf-8") as f:
         f.write(f"Diagnóstico de Lepton Supress - {datetime.datetime.now():%Y-%m-%d %H:%M}\n")
+        f.write(f"Versión: {version}\n")
         f.write(f"Python: {sys.executable}\nCódigo de salida: {codigo}\n\n")
         f.writelines(lineas)
     print(f"\nSe guardó una copia en:\n  {archivo}")

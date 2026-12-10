@@ -16,6 +16,10 @@
 // 4) pantalla final (abrir la app / reiniciar).
 //
 // Modo de prueba sin ventanas: --auto (ver Opciones). Nunca reinicia en --auto.
+//
+// Versión: VersionLepton.Texto NO está en este archivo. La genera armar.py al compilar (un .cs chico en la
+// carpeta temporal, con la versión de lepton_supress\version.py y las propiedades del .exe), así que este
+// archivo solo compila junto con ese.
 
 using System;
 using System.Collections.Generic;
@@ -319,6 +323,7 @@ namespace LeptonSupressInstalador
         public volatile bool Cancelado;
         string temporal;
         volatile string inicioAutomatico;    // lo informa instalar.ps1 (null = no se instaló la app)
+        volatile string versionAnterior;     // lo informa instalar.ps1 al actualizar (null = no había)
 
         public Instalacion(Opciones o, IUi ui, Registro log) { this.o = o; this.ui = ui; this.log = log; }
 
@@ -333,7 +338,7 @@ namespace LeptonSupressInstalador
 
         public int Correr()
         {
-            log.Linea("=== Instalador de Lepton Supress === exe: " + Application.ExecutablePath);
+            log.Linea("=== Instalador de Lepton Supress " + VersionLepton.Texto + " === exe: " + Application.ExecutablePath);
             temporal = Path.Combine(Path.GetTempPath(), "LS-" + Guid.NewGuid().ToString("N").Substring(0, 8));   // corto: las rutas internas llegan a ~165 caracteres
             try
             {
@@ -460,6 +465,7 @@ namespace LeptonSupressInstalador
                     if (e.Data == null) return;
                     log.Linea("  ps> " + e.Data);
                     if (e.Data.StartsWith("INICIO_AUTOMATICO=")) inicioAutomatico = e.Data.Substring(18).Trim();
+                    if (e.Data.StartsWith("VERSION_ANTERIOR=")) versionAnterior = e.Data.Substring(17).Trim();
                 };
                 p.ErrorDataReceived += (s, e) => { if (e.Data != null) log.Linea("  ps! " + e.Data); };
                 p.BeginOutputReadLine(); p.BeginErrorReadLine();
@@ -706,7 +712,12 @@ namespace LeptonSupressInstalador
         {
             string exe = Path.Combine(Destino, "python", "LeptonSupress.exe");
             var t = new StringBuilder();
-            t.Append("Lepton Supress quedó instalada.\nTiene un acceso directo en el Escritorio y en el menú Inicio.\n");
+            string v = VersionLepton.Texto;
+            if (!string.IsNullOrEmpty(versionAnterior) && versionAnterior != v)
+                t.Append("Lepton Supress se actualizó de la versión " + versionAnterior + " a la " + v + ".\n");
+            else
+                t.Append("Lepton Supress quedó instalada (versión " + v + ").\n");
+            t.Append("Tiene un acceso directo en el Escritorio y en el menú Inicio.\n");
             if (inicioAutomatico == "activado" || inicioAutomatico == "respetado:si") t.Append(TextoInicioSi + "\n");
             else if (inicioAutomatico == "respetado:no") t.Append("El inicio automático con Windows quedó apagado, como lo tenías. Se puede cambiar en Ajustes.\n");
             else if (inicioAutomatico != null) t.Append("No se pudo activar que Lepton Supress se abra sola al prender la computadora. Se puede activar en Ajustes.\n");
@@ -761,7 +772,7 @@ namespace LeptonSupressInstalador
     // ------------------------------------------------------------------------------------
     class Pantalla : Form, IUi
     {
-        readonly Label titulo = new Label(), texto = new Label();
+        readonly Label titulo = new Label(), texto = new Label(), version = new Label();
         readonly ProgressBar barra = new ProgressBar();
         readonly FlowLayoutPanel botones = new FlowLayoutPanel();
         readonly CheckBox casilla = new CheckBox();
@@ -781,9 +792,12 @@ namespace LeptonSupressInstalador
             var cab = new Panel { Dock = DockStyle.Top, Height = 72, BackColor = Color.FromArgb(32, 96, 200) };
             var pic = new PictureBox { Left = 16, Top = 12, Width = 48, Height = 48, SizeMode = PictureBoxSizeMode.StretchImage };
             if (icono != null) pic.Image = new Icon(icono, 48, 48).ToBitmap();
-            titulo.SetBounds(76, 20, 540, 36); titulo.ForeColor = Color.White; titulo.Font = new Font("Segoe UI", 15f, FontStyle.Bold);
+            titulo.SetBounds(76, 12, 540, 36); titulo.ForeColor = Color.White; titulo.Font = new Font("Segoe UI", 15f, FontStyle.Bold);
             titulo.Text = "Lepton Supress";
-            cab.Controls.Add(pic); cab.Controls.Add(titulo);
+            // Versión, discreta, debajo del título (el título cambia en cada pantalla; esto no).
+            version.SetBounds(78, 48, 540, 18); version.ForeColor = Color.FromArgb(210, 225, 250);
+            version.Font = new Font("Segoe UI", 8.5f); version.Text = "Versión " + VersionLepton.Texto;
+            cab.Controls.Add(pic); cab.Controls.Add(titulo); cab.Controls.Add(version);
             texto.SetBounds(20, 88, 600, 230); texto.AutoSize = false;
             barra.SetBounds(20, 326, 600, 22);
             casilla.SetBounds(20, 326, 600, 26); casilla.Visible = false;

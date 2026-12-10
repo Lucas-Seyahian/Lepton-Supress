@@ -29,6 +29,7 @@ import sys
 import time
 
 from lepton_supress.contrato import MODO_APAGADO, MODO_RUIDO, NOMBRE_APP, Config
+from lepton_supress.version import __version__
 
 
 def _barra(db: float, ancho: int = 30) -> str:
@@ -89,7 +90,7 @@ def _buscar(lista, parte):
 
 def main(argv=None) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
-    ap = argparse.ArgumentParser(description=f"Diagnóstico de audio de {NOMBRE_APP}")
+    ap = argparse.ArgumentParser(description=f"Diagnóstico de audio de {NOMBRE_APP} (versión {__version__})")
     ap.add_argument("--microfono", help="parte del nombre del micrófono (si no, el que elige la app)")
     ap.add_argument("--salida", help="parte del nombre de la salida (igual va en silencio)")
     ap.add_argument("--segundos", type=float, default=5.0)
@@ -102,14 +103,16 @@ def main(argv=None) -> int:
     ap.add_argument("--segundos-motor", type=float, default=10.0)
     args = ap.parse_args(argv)
     if args.solo_motores:
-        print(f"=== {NOMBRE_APP}: medición de motores ===\n")
+        print(f"=== {NOMBRE_APP}: medición de motores ===")
+        print(f"Versión: {__version__}\n")
         return medir_motores(args.segundos_motor)
 
     from lepton_supress.audio import ClienteServicio
     from lepton_supress.audio.cadena import fabrica_sin_limpieza
     from lepton_supress.audio.dispositivos import elegir_microfono, elegir_salida, leer_wasapi
 
-    print(f"=== {NOMBRE_APP}: diagnóstico de audio ===\n")
+    print(f"=== {NOMBRE_APP}: diagnóstico de audio ===")
+    print(f"Versión: {__version__}\n")
     crudos = leer_wasapi(refrescar=False)
     from lepton_supress.audio.dispositivos import armar_listado
     ls = armar_listado(crudos)

@@ -106,6 +106,20 @@ def compilar_ayudante_prueba(destino: Path) -> Path:
     return exe
 
 
+def version_esperada() -> str:
+    """La versión de lepton_supress\\version.py (leída como texto, igual que armar.py)."""
+    import re
+    texto = (RAIZ / "lepton_supress" / "version.py").read_text(encoding="utf-8")
+    return re.search(r'^__version__\s*=\s*"([^"]*)"', texto, re.M).group(1)
+
+
+def preguntar_version(exe: Path, env, carpeta: Path) -> tuple[int, str]:
+    """`<exe> -m lepton_supress --version`: (código, lo que escribió)."""
+    r = subprocess.run([str(exe), "-m", "lepton_supress", "--version"], cwd=str(carpeta), env=env,
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    return r.returncode, (r.stdout + r.stderr).strip()
+
+
 def registrar(nombre, ok, detalle=""):
     RESULTADOS.append((nombre, ok, detalle))
     print(f"[{'OK' if ok else 'FALLA'}] {nombre}" + (f": {detalle}" if detalle else ""), flush=True)
@@ -285,6 +299,17 @@ def prueba_instalacion(tmp: Path, copia: Path):
     exe = destino / "python" / "LeptonSupress.exe"
     registrar("C. instalar", rc == 0 and exe.exists() and (destino / "LEPTON_SUPRESS.txt").exists(),
               f"código {rc}" + ("" if rc == 0 else f" | {out.strip()[-500:]}"))
+    version = version_esperada()
+    vtxt = destino / "version.txt"
+    leida = vtxt.read_text(encoding="utf-8") if vtxt.is_file() else None
+    registrar("C. version.txt en la carpeta instalada, solo con el número (el de version.py)",
+              leida == version and f"VERSION={version}" in out.splitlines() and "VERSION_ANTERIOR=" not in out,
+              f"version.txt: {leida!r}, esperada {version}; salida: "
+              + " / ".join(l for l in out.splitlines() if l.startswith("VERSION")))
+    rc_v, texto_v = preguntar_version(exe, env, destino)
+    registrar("C. LeptonSupress.exe instalado responde --version (sin abrir nada)",
+              rc_v == 0 and texto_v == f"Lepton Supress {version}" and not procesos_en(destino, env),
+              f"código {rc_v}, '{texto_v}'")
     accesos = {
         "escritorio": escritorio / "Lepton Supress.lnk",
         "menu": menu / "Lepton Supress.lnk",
@@ -321,6 +346,10 @@ def prueba_instalacion(tmp: Path, copia: Path):
     contenido = informes[0].read_text(encoding="utf-8") if informes else ""
     registrar("C. acceso de diagnóstico (en modo prueba)", r.returncode == 0 and "--medir-motores" in contenido,
               f"código {r.returncode}, informe: {informes[0].name if informes else 'NO'}")
+    en_pantalla = r.stdout.splitlines()[:2]
+    registrar("C. el diagnóstico dice la versión al principio (en pantalla y en el informe)",
+              f"Versión: {version}" in contenido.splitlines()[:2] and f"Versión: {version}" in en_pantalla,
+              " | ".join(contenido.splitlines()[:2]) + " || " + " | ".join(en_pantalla))
 
     # Abrir la app instalada como lo hace el acceso directo (pero offscreen).
     app = subprocess.Popen([str(exe), "-m", "lepton_supress"], cwd=str(destino), env=env)
@@ -340,9 +369,14 @@ def prueba_instalacion(tmp: Path, copia: Path):
     # preguntar ni forzar (-SinPreguntas, SIN -CerrarSinPreguntar).
     marca = destino / "app" / "sobrante_de_version_vieja.txt"
     marca.write_text("x", encoding="utf-8")
+    vtxt.write_text("0.9.0", encoding="utf-8")      # como si lo instalado fuera una versión anterior
     t0 = time.time()
     rc, out = ps(instalar, env)
     cerrada = esperar(lambda: app.poll() is not None, 15)
+    leida = vtxt.read_text(encoding="utf-8") if vtxt.is_file() else None
+    registrar("C. actualizar: informa de qué versión a cuál y deja el version.txt nuevo",
+              "VERSION_ANTERIOR=0.9.0" in out.splitlines() and f"VERSION={version}" in out.splitlines()
+              and leida == version, f"version.txt: {leida!r}")
     registrar("C. actualizar con la app abierta: se cierra sola con --salir (sin forzar) y actualiza",
               rc == 0 and cerrada and app.returncode == 0 and not marca.exists() and exe.exists()
               and not procesos_en(destino, env) and "INICIO_AUTOMATICO=respetado:si" in out,

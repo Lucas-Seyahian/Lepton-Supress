@@ -95,9 +95,14 @@ Todos los comandos se corren en PowerShell, parado en la carpeta del proyecto.
 
 1. **Hacer el cambio** en el código (o en la guía, o en el instalador).
 
-2. **Correr las pruebas** (ver la sección anterior). Tienen que pasar todas.
+2. **Subir el número de versión** en `lepton_supress\version.py` (es el único lugar donde está escrito;
+   de ahí lo toman la app, el Diagnóstico, el instalador y `armar.py`). Se hace ANTES de armar.
+   Son tres números, por ejemplo `1.2.3`: el tercero se sube cuando solo se arreglan cosas (1.0.0 → 1.0.1),
+   el segundo cuando hay funciones nuevas (1.0.1 → 1.1.0) y el primero cuando hay cambios grandes (1.1.0 → 2.0.0).
 
-3. **Regenerar la guía, si cambió algo que la guía describe.**
+3. **Correr las pruebas** (ver la sección anterior). Tienen que pasar todas.
+
+4. **Regenerar la guía, si cambió algo que la guía describe.**
    Se hace ANTES de armar, porque `armar.py` mete el PDF de la guía adentro del instalador.
    - Si cambiaron pantallas, primero se regeneran las capturas. La guía usa capturas al 100 % y al 150 %,
      así que se corre dos veces:
@@ -112,7 +117,7 @@ Todos los comandos se corren en PowerShell, parado en la carpeta del proyecto.
      ```
      Queda en `guia\Guía de Lepton Supress.pdf`.
 
-4. **Armar el instalador:**
+5. **Armar el instalador:**
    ```powershell
    .venv\Scripts\python.exe empaquetado\armar.py
    ```
@@ -120,7 +125,7 @@ Todos los comandos se corren en PowerShell, parado en la carpeta del proyecto.
    Si algo no está bien (falta la guía, el paquete de VB-CABLE no es el esperado, quedó un texto
    sin completar, etc.) se frena y lo dice.
 
-5. **Correr las dos pruebas del instalador:**
+6. **Correr las dos pruebas del instalador:**
    ```powershell
    .venv\Scripts\python.exe empaquetado\probar_distribucion.py
    .venv\Scripts\python.exe empaquetado\probar_instalador_exe.py
@@ -129,23 +134,27 @@ Todos los comandos se corren en PowerShell, parado en la carpeta del proyecto.
    Al terminar muestran cuántas cosas dieron bien y cuántas mal: tiene que dar 0 mal.
    **Ver el aviso de abajo antes de correrlas.**
 
-6. **Copiar a la carpeta de entrega** (`Lepton Supress - Para repartir\`):
+7. **Copiar a la carpeta de entrega** (`Lepton Supress - Para repartir\`):
    - `distribucion\Instalar Lepton Supress.exe`
    - `guia\Guía de Lepton Supress.pdf`
 
-7. **Guardar el cambio en git y subirlo:**
+8. **Guardar el cambio en git, marcar la versión y subirlo:**
    ```powershell
    git add -A
    git commit -m "Qué se cambió, en pocas palabras"
+   git tag v1.0.0
    git push
+   git push origin v1.0.0
    ```
+   `git tag` le pone al commit una etiqueta con el número de versión (el mismo de `lepton_supress\version.py`,
+   con una `v` adelante): así después se puede saber qué código tenía cada versión repartida.
 
-8. **Repartir el instalador dentro de la oficina** (por Slack o una carpeta compartida),
+9. **Repartir el instalador dentro de la oficina** (por Slack o una carpeta compartida),
    junto con la guía. Como este repositorio es público, el instalador NO se publica acá
    como "Release": lleva VB-CABLE adentro, y eso no se puede repartir públicamente.
    Conviene guardar una copia de cada instalador repartido, con la fecha en el nombre de la carpeta.
 
-9. **Los usuarios ejecutan el instalador nuevo encima del viejo.**
+10. **Los usuarios ejecutan el instalador nuevo encima del viejo.**
    El instalador se da cuenta de que ya estaba instalado y lo actualiza:
    cierra Lepton Supress si está abierta, reemplaza los archivos del programa
    y respeta lo que cada uno eligió sobre el inicio automático.

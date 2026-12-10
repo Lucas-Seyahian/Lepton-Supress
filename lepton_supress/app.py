@@ -11,6 +11,8 @@ Arranque de Lepton Supress.
                                            -> activa, saca o consulta el inicio con
                                               Windows (para el instalador). Escribe
                                               "si" o "no"; 0 = bien, 1 = no se pudo.
+    python -m lepton_supress --version     -> escribe "Lepton Supress N.N.N" y termina
+                                              (no abre ventana ni audio)
 
 Si el servicio real no se puede cargar, se muestra un error claro y la app
 termina (NO se usa el simulado en silencio).
@@ -42,6 +44,8 @@ def leer_argumentos(argv):
                    help="arrancar sin mostrar la ventana, solo con el ícono junto al reloj")
     p.add_argument("--inicio-automatico", choices=("si", "no", "estado"), default=None,
                    help="activar, sacar o consultar el inicio automático con Windows")
+    p.add_argument("--version", action="store_true",
+                   help="mostrar la versión y terminar (se atiende en main, antes que todo)")
     args, _resto = p.parse_known_args(argv)   # el resto queda para Qt
     return args
 
@@ -92,8 +96,17 @@ def salir_de_la_abierta(espera_s: float = ESPERA_SALIR_S) -> int:
     return 1 if resultado is False else 0
 
 
+def texto_version() -> str:
+    from lepton_supress.version import __version__
+    return f"Lepton Supress {__version__}"
+
+
 def main(argv=None) -> int:
     argv = list(sys.argv if argv is None else argv)
+    # --version se atiende antes que todo: no carga Qt, ni el audio, ni nada pesado.
+    if "--version" in argv[1:]:
+        print(texto_version(), flush=True)
+        return 0
     args = leer_argumentos(argv[1:])
     if args.salir:
         return salir_de_la_abierta()
