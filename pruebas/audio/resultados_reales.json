@@ -1,0 +1,62 @@
+{
+  "dispositivos": {
+    "microfono": "Micrófono de los auriculares con micrófono (3- Jabra EVOLVE 20 MS)",
+    "microfono_2": "Micrófono (Realtek(R) Audio)",
+    "salida_en_silencio": "Altavoces (Realtek(R) Audio)"
+  },
+  "listar": {
+    "listar_dispositivos_ms": [
+      200.1,
+      32.6,
+      32.4,
+      33.2,
+      34.1
+    ]
+  },
+  "corridas": [
+    {
+      "escenario": "cadena_nula",
+      "segundos": 8.0,
+      "arranque_hasta_activo_s": 0.683,
+      "arranque_hasta_cadena_lista_s": 0.098,
+      "cuadros_perdidos_en_la_ventana": 0,
+      "cuadros_perdidos_total": 0,
+      "latencia_estimada_ms": 67.9,
+      "ms_por_cuadro": 0.04,
+      "activo": true,
+      "error": null,
+      "pasando_sin_limpiar": false
+    },
+    {
+      "escenario": "cadena_3ms_por_cuadro",
+      "segundos": 8.0,
+      "arranque_hasta_activo_s": 0.751,
+      "arranque_hasta_cadena_lista_s": 0.098,
+      "cuadros_perdidos_en_la_ventana": 0,
+      "cuadros_perdidos_total": 0,
+      "latencia_estimada_ms": 79.3,
+      "ms_por_cuadro": 3.484,
+      "activo": true,
+      "error": null,
+      "pasando_sin_limpiar": false
+    }
+  ],
+  "cambios": {
+    "frio_iniciar_retorna_s": 0.0112,
+    "frio_hasta_activo_s": 0.692,
+    "frio_hasta_cadena_lista_s(fabrica de 1,5 s)": 2.201,
+    "fotos_de_estado_por_segundo": 10.0,
+    "aplicar_retorna_s": 0.0001,
+    "modo_hasta_cadena_nueva_s(fabrica de 1,5 s)": 1.524,
+    "modo_activo_todo_el_tiempo": true,
+    "modo_cuadros_perdidos_en_el_cambio": 0,
+    "mic_hasta_estado_con_mic_nuevo_s": 0.072,
+    "mic_cuadros_perdidos_2s_despues": 0,
+    "mic_activo": true,
+    "mic_error": null,
+    "latencia_estimada_ms_realtek": 79.3,
+    "detener_hasta_inactivo_s": 0.011,
+    "cerrar_s": 0.021,
+    "trabajador_salio_en_orden": true
+  }
+}

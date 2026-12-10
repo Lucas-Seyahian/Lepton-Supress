@@ -1,0 +1,21 @@
+# Entorno de Python (se recrea con requirements.txt; ver README.md)
+.venv/
+.uv_python/
+
+# Resultado del armado (se regenera con empaquetado\armar.py; el instalador pesa más de 200 MB)
+distribucion/
+
+# Carpeta de entrega (copia del instalador y la guía; se publica como "Release" en GitHub)
+Lepton Supress - Para repartir/
+
+# Paquete de VB-CABLE (producto de VB-Audio): no se reparte desde este repositorio público.
+# Se baja de https://vb-audio.com/Cable/ y se guarda acá; armar.py controla su huella.
+empaquetado/terceros/VBCABLE_Driver_Pack46.zip
+
+# Cachés y temporales de Python y de las pruebas
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Temporal que deja guia\armar_guia.py si se corta a mitad de camino
+*.pdf.tmp

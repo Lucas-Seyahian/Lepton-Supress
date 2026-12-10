@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Guía de Lepton Supress</title>
+<!--
+  Fuente de la guía. El PDF se arma con:
+      C:\CoWork\LeptonSupress\.venv\Scripts\python.exe guia\armar_guia.py
+  Las capturas se toman directamente de ..\pruebas\ui\capturas\ (no se copian):
+  si se regeneran con los mismos nombres, alcanza con volver a correr el script.
+
+  Origen de los textos de pantalla:
+    - Instalador: empaquetado\instalador_exe\Instalador.cs, empaquetado\instalacion\instalar.ps1 y desinstalar.ps1
+    - App: lepton_supress\ui\ventana.py, bandeja.py, ayuda.py, renombrar.py, inicio_windows.py, probar.py, calibracion.py
+  Lo marcado con class="orientacion" (Windows, SmartScreen, Meet/Zoom/Teams/OBS) NO sale del
+  código: está escrito como orientación y puede variar según la versión.
+-->
+<style>
+  :root {
+    --marino: #003868;
+    --medio: #005898;
+    --claro: #e8f0f8;
+    --borde: #c9d6e3;
+    --texto: #1d2733;
+    --suave: #55616e;
+    --alerta-fondo: #fff4e5;
+    --alerta-borde: #e8a33d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", Arial, sans-serif;
+    font-size: 11pt;
+    line-height: 1.45;
+    color: var(--texto);
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  p { margin: 0 0 7pt 0; }
+  ul, ol { margin: 0 0 8pt 0; padding-left: 20pt; }
+  li { margin-bottom: 3pt; }
+  b, strong { color: #0f1a26; }
+  .boton {            /* texto de un botón, menú o casilla tal como aparece en pantalla */
+    font-weight: 600;
+    color: var(--marino);
+  }
+  .ruta { font-family: Consolas, "Courier New", monospace; font-size: 9.5pt; }
+  .orientacion { font-size: 9.5pt; color: var(--suave); }
+
+  /* ---------- Tapa ---------- */
+  .tapa { page-break-after: always; break-after: page; padding-top: 6mm; }
+  .tapa .logo { width: 240px; height: auto; display: block; }
+  .tapa h1 { font-size: 34pt; color: var(--marino); margin: 24mm 0 2mm 0; line-height: 1.1; }
+  .tapa .subtitulo { font-size: 16pt; color: var(--medio); margin: 0 0 10mm 0; }
+  .tapa .que-es {
+    font-size: 12.5pt; border-left: 5px solid var(--medio); padding: 2mm 0 2mm 5mm; margin-bottom: 9mm;
+  }
+  .tapa h3 { color: var(--marino); font-size: 13pt; margin: 0 0 3mm 0; }
+  .indice { width: 100%; border-collapse: collapse; margin-top: 2mm; font-size: 10.5pt; }
+  .indice td { padding: 1.6mm 2mm; border-bottom: 1px solid var(--borde); }
+  .indice td.n { width: 11mm; font-weight: 700; color: white; background: var(--medio); text-align: center; }
+
+  /* ---------- Títulos ---------- */
+  h2 {
+    font-size: 19pt; color: var(--marino); margin: 0 0 4mm 0; padding-bottom: 2mm;
+    border-bottom: 2px solid var(--medio); break-after: avoid; page-break-after: avoid;
+  }
+  h2 .num {
+    display: inline-block; width: 13mm; height: 13mm; line-height: 13mm; border-radius: 50%;
+    background: var(--medio); color: white; text-align: center; font-size: 20pt;
+    margin-right: 3mm; vertical-align: middle;
+  }
+  h3 { font-size: 13pt; color: var(--medio); margin: 5mm 0 2mm 0; break-after: avoid; page-break-after: avoid; }
+  .seccion { break-before: page; page-break-before: always; }
+  .junto { break-inside: avoid; page-break-inside: avoid; }
+
+  /* ---------- Recuadros ---------- */
+  .aviso, .nota, .licencia, .pendientes {
+    border-radius: 2mm; padding: 3mm 4mm; margin: 3mm 0 4mm 0;
+    break-inside: avoid; page-break-inside: avoid;
+  }
+  .aviso { background: var(--alerta-fondo); border: 1.5px solid var(--alerta-borde); }
+  .aviso .tit { font-weight: 700; color: #8a4b00; font-size: 11.5pt; display: block; margin-bottom: 1mm; }
+  .nota { background: var(--claro); border: 1px solid var(--borde); }
+  .nota .tit { font-weight: 700; color: var(--marino); display: block; margin-bottom: 1mm; }
+  .licencia { border: 1.5px solid var(--marino); background: white; }
+  .licencia .tit { font-weight: 700; color: var(--marino); display: block; margin-bottom: 1mm; }
+  .pendientes { border: 2px dashed #b38f00; background: #fffbd6; }
+  .pendientes .tit { font-weight: 700; color: #6b5500; display: block; margin-bottom: 1mm; }
+  .aviso p:last-child, .nota p:last-child, .licencia p:last-child, .pendientes p:last-child,
+  .aviso ul:last-child, .nota ul:last-child, .pendientes ul:last-child { margin-bottom: 0; }
+
+  /* ---------- Pasos numerados ---------- */
+  ol.pasos { list-style: none; counter-reset: paso; padding-left: 0; }
+  ol.pasos > li {
+    counter-increment: paso; position: relative; padding-left: 11mm; margin-bottom: 3mm;
+    break-inside: avoid; page-break-inside: avoid;
+  }
+  ol.pasos > li::before {
+    content: counter(paso); position: absolute; left: 0; top: 0;
+    width: 7.5mm; height: 7.5mm; line-height: 7.5mm; border-radius: 50%;
+    background: var(--marino); color: white; font-weight: 700; text-align: center; font-size: 11pt;
+  }
+  ol.grandes > li { padding-left: 15mm; margin-bottom: 5mm; font-size: 12pt; min-height: 11mm; }
+  ol.grandes > li::before { width: 11mm; height: 11mm; line-height: 11mm; font-size: 16pt; background: var(--medio); }
+
+  /* ---------- Capturas ---------- */
+  figure { margin: 3mm 0 5mm 0; text-align: center; break-inside: avoid; page-break-inside: avoid; }
+  figure img { border: 1px solid var(--borde); max-width: 100%; }
+  figure img.sin-borde { border: none; }
+  figcaption { font-size: 9.5pt; color: var(--suave); margin-top: 1.5mm; font-style: italic; }
+  .dos-col { display: flex; gap: 6mm; align-items: flex-start; }
+  .dos-col > .texto { flex: 1; }
+  .dos-col > figure { flex: 0 0 auto; margin-top: 0; max-width: 80mm; }
+
+  /* ---------- Tablas ---------- */
+  table.tabla { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm 0; font-size: 10pt; }
+  table.tabla th { background: var(--marino); color: white; text-align: left; padding: 2mm 3mm; font-weight: 600; }
+  table.tabla td { border: 1px solid var(--borde); padding: 2mm 3mm; vertical-align: top; }
+  table.tabla tr { break-inside: avoid; page-break-inside: avoid; }
+  table.tabla td.sintoma { width: 33%; font-weight: 600; color: var(--marino); background: #f5f8fb; }
+  table.tabla thead { display: table-header-group; }
+  table.tabla td.ico { width: 16mm; text-align: center; vertical-align: middle; }
+  table.tabla td.ico img { width: 11mm; height: 11mm; }
+
+  .completar { background: #fff200; padding: 0 1mm; font-weight: 700; }
+  .pie { margin-top: 8mm; font-size: 9pt; color: var(--suave); border-top: 1px solid var(--borde); padding-top: 2mm; }
+</style>
+</head>
+<body>
+
+<!-- =============================== TAPA =============================== -->
+<div class="tapa">
+  <img class="logo" src="../recursos_marca/lepton_logo_original.png" alt="Lepton Sistemas">
+  <h1>Lepton Supress</h1>
+  <div class="subtitulo">Guía de instalación y uso</div>
+
+  <div class="que-es">
+    Lepton Supress limpia tu micrófono en vivo, en llamadas y grabaciones: saca el ruido de fondo
+    y, si querés, también apaga las voces de otras personas que hablan cerca tuyo.
+  </div>
+
+  <h3>Qué hace falta</h3>
+  <ul>
+    <li>Una computadora con <b>Windows 10 u 11 de 64 bits</b> y <b>unos 2 GB libres</b> en el disco (el programa instalado ocupa unos 650 MB; mientras se instala hace falta lugar extra para el instalador y sus archivos temporales).</li>
+    <li><b>Auriculares con micrófono</b> (vincha o similar, con el micrófono cerca de la boca).
+        Con el micrófono de la notebook, una cámara web o parlantes no funciona bien.</li>
+    <li>El archivo <b>Instalar Lepton Supress.exe</b>. Instala todo, incluido el
+        <b>micrófono virtual VB-CABLE</b>; para esa parte Windows pide <b>permiso de administrador</b>
+        una sola vez.</li>
+  </ul>
+
+  <h3 style="margin-top:7mm">Contenido</h3>
+  <table class="indice">
+    <tr><td class="n">⚡</td><td>Instalación en 1 minuto</td></tr>
+    <tr><td class="n">1</td><td>Instalar, paso a paso</td></tr>
+    <tr><td class="n">2</td><td>La primera vez que lo abrís</td></tr>
+    <tr><td class="n">3</td><td>Usarlo en una llamada o grabación</td></tr>
+    <tr><td class="n">+</td><td>El ícono al lado del reloj · Lo que conviene saber · Problemas frecuentes ·
+        Actualizar y desinstalar · Soporte</td></tr>
+  </table>
+</div>
+
+<!-- =============================== EN 1 MINUTO =============================== -->
+<div>
+  <h2>Instalación en 1 minuto</h2>
+  <ol class="pasos grandes">
+    <li>Hacé <b>doble clic en “Instalar Lepton Supress.exe”</b>. Si aparece el cartel azul
+        “Windows protegió su PC”, tocá “Más información” y “Ejecutar de todas formas”
+        (solo con el instalador que te pasó alguien de la oficina<!-- SOPORTE: acá se puede nombrar a quien reparte el instalador -->).</li>
+    <li>Si aparece la pantalla <b>“Micrófono virtual VB-CABLE”</b>, tocá <span class="boton">Instalar VB-CABLE</span>,
+        aceptá el permiso de administrador de Windows y, en la ventanita de VB-CABLE, tocá
+        <span class="boton">Install Driver</span>. Cuando diga que terminó, cerrala.</li>
+    <li>Si aparece <b>“Revisá tus auriculares”</b>, tocá <span class="boton">Abrir configuración de sonido</span>
+        y volvé a elegir tus auriculares como salida.</li>
+    <li>En la pantalla <b>“Listo”</b>, tocá <span class="boton">Reiniciar ahora</span>
+        (o <span class="boton">Abrir Lepton Supress ahora</span>, si no hizo falta instalar VB-CABLE).</li>
+    <li>En Meet, Zoom, Teams u OBS, elegí como <b>micrófono</b> <b>«Lepton Supress»</b>
+        (si no aparece, <b>«CABLE Output»</b>). Los parlantes o auriculares se dejan como siempre.</li>
+  </ol>
+  <div class="nota">
+    <span class="tit">Y listo</span>
+    <p>Desde ahí, Lepton Supress se abre solo cada vez que prendés la computadora y queda en el ícono al
+       lado del reloj. El resto de la guía explica cada paso con más detalle, cómo probar cómo suena y
+       qué hacer si algo falla.</p>
+  </div>
+</div>
+
+<!-- =============================== PASO 1 =============================== -->
+<div class="seccion">
+  <h2><span class="num">1</span>Instalar, paso a paso</h2>
+  <p>Lepton Supress toma tu micrófono de verdad, lo limpia y manda tu voz limpia a un
+     <b>“micrófono virtual”</b>: <b>VB-CABLE</b>. Ese es el micrófono que después elegís en Meet, Zoom
+     o Teams. Un solo archivo, <b>Instalar Lepton Supress.exe</b>, instala las dos cosas.</p>
+
+  <div class="licencia">
+    <span class="tit">Sobre VB-CABLE (no es de Lepton)</span>
+    <p>VB-CABLE es un producto de <b>VB-Audio</b> (origen: <b>www.vb-cable.com</b>). Según su autor:
+       <i>“VB-CABLE is a donationware, all participations are welcome.”</i>
+       (VB-CABLE es <i>donationware</i>: se usa gratis y su autor agradece las donaciones).</p>
+    <p>En una <b>empresa</b>, VB-Audio pide comprar <b>una licencia de VB-CABLE por computadora</b>;
+       se compran en la tienda de VB-Audio.<!-- SOPORTE: acá se puede nombrar a quien gestiona las licencias --></p>
+  </div>
+
+  <div class="aviso">
+    <span class="tit">Aviso de seguridad de Windows</span>
+    <p>El instalador es de uso interno y <b>no tiene firma digital</b>, así que Windows puede mostrar un
+       cartel azul <b>“Windows protegió su PC”</b>. Tocá <b>“Más información”</b> y después
+       <b>“Ejecutar de todas formas”</b>.</p>
+    <p><b>Hacelo solo con el instalador que te pasó alguien de la oficina.</b><!-- SOPORTE: acá se puede nombrar a quien reparte el instalador -->
+       Si el archivo te llegó por otro lado, o si el antivirus lo bloquea, no lo ejecutes y avisale a la
+       persona que te pasó el instalador.</p>
+    <p class="orientacion">El cartel es de Windows y puede variar según la versión.</p>
+  </div>
+
+  <ol class="pasos">
+    <li><b>Doble clic en “Instalar Lepton Supress.exe”.</b> Se abre la ventana “Instalar Lepton Supress”,
+        que prepara los archivos y copia el programa (<i>“puede tardar un minuto”</i>). Esta parte
+        <b>no pide permisos de administrador</b>.</li>
+    <li><b>Micrófono virtual.</b> Si a la computadora le falta VB-CABLE, aparece la pantalla
+        <b>“Micrófono virtual VB-CABLE”</b>. Tocá <span class="boton">Instalar VB-CABLE</span>:
+      <ul>
+        <li>Windows te pide <b>permiso de administrador una sola vez</b>. Aceptá (o pedile a quien
+            administra las computadoras que ponga su usuario y contraseña).</li>
+        <li>Se abre el instalador oficial de VB-CABLE. Tocá <span class="boton">Install Driver</span>.</li>
+        <li>La ventanita puede parecer colgada unos segundos: esperá el cartel que dice que terminó, y cerrá esa ventanita.</li>
+      </ul>
+      Si VB-CABLE ya estaba instalado, este paso no aparece.</li>
+    <li><b>Nombre del micrófono.</b> El instalador le pone solo, sin preguntar, el nombre
+        <b>«Lepton Supress»</b> al micrófono virtual. En Windows queda como
+        <b>“Lepton Supress (VB-Audio Virtual Cable)”</b>. Si ya le habías puesto otro nombre, no lo toca.</li>
+    <li><b>“Revisá tus auriculares”.</b> Si Windows pasó tu sonido al cable virtual, el instalador
+        te avisa con <i>“¡OJO! Windows cambió tu sonido al cable virtual.”</i> y te muestra cómo estaba antes y
+        cómo quedó. Tocá <span class="boton">Abrir configuración de sonido</span>, volvé a elegir tus
+        auriculares (o parlantes) en <b>“Salida”</b> y tu micrófono de siempre en <b>“Entrada”</b>.
+        Después tocá <span class="boton">Listo, sigo</span>.</li>
+    <li><b>Pantalla “Listo”.</b>
+      <ul>
+        <li>Si se instaló VB-CABLE: dice <i>“REINICIÁ LA COMPUTADORA para terminar”</i>. Tocá
+            <span class="boton">Reiniciar ahora</span> (la computadora se reinicia sola en unos segundos:
+            guardá antes lo que tengas abierto) o <span class="boton">Más tarde</span>. Con “Más tarde”
+            podés marcar la casilla para abrir Lepton Supress enseguida, pero el micrófono virtual
+            funciona recién después de reiniciar.</li>
+        <li>Si no hizo falta instalar VB-CABLE: <span class="boton">Abrir Lepton Supress ahora</span> o
+            <span class="boton">Cerrar</span>.</li>
+      </ul>
+    </li>
+  </ol>
+  <p>El instalador también deja activado que <b>Lepton Supress se abra solo al prender la computadora</b>
+     (no pregunta). Se puede cambiar en <b>Ajustes</b> (ver “El ícono al lado del reloj”).</p>
+</div>
+
+<div>
+  <div class="nota">
+    <span class="tit">Si no tenés permisos de administrador</span>
+    <p>Lepton Supress se instala igual, pero <b>falta el micrófono virtual</b>. La pantalla final lo
+       dice en letras rojas (<i>“FALTA EL MICRÓFONO VIRTUAL VB-CABLE…”</i>) y la ventana de Lepton Supress
+       muestra <i>“En esta PC todavía no está instalado el micrófono virtual.”</i> Pedile a quien
+       administra las computadoras que vuelva a abrir el instalador con su permiso (o que lo instale a
+       mano, como se explica más abajo).</p>
+  </div>
+
+  <div class="aviso">
+    <span class="tit">⚠ Importante: revisá por dónde sale el sonido de la PC</span>
+    <p>Según el manual de VB-Audio, en Windows 10 o superior el último dispositivo de audio instalado puede
+       quedar como <b>predeterminado</b>. Si Windows deja el cable como salida de sonido (aparece como
+       “CABLE Input” o “CABLE In 16ch”), <b>no vas a escuchar nada por los auriculares</b> y el sonido de
+       la PC se mete en el micrófono virtual. El instalador te avisa, pero si pasa después:</p>
+    <p><b>Cómo arreglarlo:</b> hacé clic en el <b>ícono del parlante</b>, al lado del reloj de Windows, y en
+       la lista de salidas de sonido elegí <b>tus auriculares</b>.
+       <span class="orientacion">(En Windows 11, la lista se abre con la flechita a la derecha de la barra
+       de volumen; puede variar según la versión.)</span></p>
+    <p>Nunca elijas “CABLE Input” como parlante o auricular, ni en Windows ni en la llamada.</p>
+  </div>
+
+  <h3>El nombre del micrófono: «Lepton Supress» o «CABLE Output»</h3>
+  <p>Normalmente el micrófono virtual ya se llama <b>«Lepton Supress»</b> después de instalar. Si el instalador
+     no llegó a cambiarle el nombre antes de reiniciar, Lepton Supress lo hace solo la primera vez que se abre.
+     Si Windows pide permiso para eso, la ventana muestra el cartel
+     <i>“El micrófono virtual todavía se llama «CABLE Output».”</i> con el botón
+     <span class="boton">Ponerle «Lepton Supress»</span> (o <span class="boton">Ahora no</span>).</p>
+  <figure>
+    <img src="../pruebas/ui/capturas/17b_renombrar_listo_150.png" style="width:110mm" alt="Listo: ahora se llama Lepton Supress">
+    <figcaption>Cuando termina: cerrá y volvé a abrir Meet, Zoom o Teams para que vean el nombre nuevo.</figcaption>
+  </figure>
+  <p>Mientras siga llamándose <b>«CABLE Output»</b>, funciona igual: en la llamada elegís ese.
+     La propia ventana de Lepton Supress te dice cuál elegir (<i>“En la llamada, elegí «…» como micrófono.”</i>).</p>
+
+  <h3>Qué queda instalado</h3>
+  <ul>
+    <li>El programa, en <span class="ruta">C:\Users\(tu usuario)\AppData\Local\Programs\LeptonSupress</span>.</li>
+    <li>Un acceso directo <b>“Lepton Supress”</b> en el <b>Escritorio</b>.</li>
+    <li>En el <b>menú Inicio</b>, una carpeta <b>“Lepton Supress”</b> con: <b>Lepton Supress</b>,
+        <b>Diagnóstico de Lepton Supress</b> (ver “Problemas frecuentes”), <b>Instrucciones de Lepton Supress</b>
+        (abre esta guía) y <b>Desinstalar Lepton Supress</b>.</li>
+  </ul>
+  <p>Si algo sale mal, el instalador muestra la pantalla <b>“No se pudo instalar”</b> con el motivo y el
+     nombre de un archivo de registro (<span class="ruta">LeptonSupress-instalacion.log</span>, en la carpeta
+     temporal de Windows). Mandale ese archivo a la persona que te pasó el instalador.<!-- SOPORTE --></p>
+
+  <h3>Si preferís instalar VB-CABLE a mano</h3>
+  <p>Lo hace una persona con permisos de administrador, una sola vez por computadora:</p>
+  <ol class="pasos">
+    <li>En la página oficial <b>https://vb-audio.com/Cable/</b>, descargá el paquete para Windows
+        (hoy se llama <span class="ruta">VBCABLE_Driver_Pack46.zip</span>; el número puede cambiar).</li>
+    <li>Hacé <b>clic derecho en el .zip &gt; “Extraer todo”</b>.</li>
+    <li>En la carpeta extraída, hacé clic derecho en <span class="ruta">VBCABLE_Setup_x64.exe</span> &gt;
+        <b>“Ejecutar como administrador”</b> (VB-Audio: <i>“Run Setup Program in administrator mode”</i>)
+        y tocá <span class="boton">Install Driver</span>.</li>
+    <li><b>Reiniciá la computadora</b> (VB-Audio: <i>“Reboot after installation”</i>). Al abrir Lepton
+        Supress, le pone el nombre «Lepton Supress» al micrófono virtual.</li>
+  </ol>
+</div>
+
+<!-- =============================== PASO 2 =============================== -->
+<div class="seccion">
+  <h2><span class="num">2</span>La primera vez que lo abrís</h2>
+  <p>Abrilo con el acceso directo <b>“Lepton Supress”</b> del Escritorio o del menú Inicio (o con un clic en
+     su ícono al lado del reloj). Ponete los auriculares con micrófono antes de empezar.</p>
+
+  <div class="dos-col">
+    <div class="texto">
+      <h3 style="margin-top:0">La ventana, de arriba hacia abajo</h3>
+      <ul>
+        <li><b>Limpiar mi micrófono</b>: el interruptor que prende y apaga la limpieza. Al lado se ve el
+            estado: <span class="boton">Limpiando</span>, <span class="boton">Preparando…</span> (tarda unos
+            segundos al arrancar) o <span class="boton">Apagado</span>.</li>
+        <li>Con el interruptor apagado, tu voz igual llega a la llamada, pero <b>sin limpiar</b>.</li>
+        <li><b>Tu micrófono</b> y <b>Lo que se envía a la llamada</b>: dos barras que se mueven cuando
+            hablás. Sirven para ver que todo anda.</li>
+        <li><b>Qué limpiar</b>: el modo (ver más abajo).</li>
+        <li><b>Ajustes</b>: el micrófono que se usa y otras opciones. (En la captura, la casilla «Abrir Lepton Supress al prender la computadora» aparece gris porque es de una versión de prueba; en tu computadora se puede marcar.)</li>
+      </ul>
+      <p>Si aparece un recuadro con un aviso, leelo: dice qué pasó y qué hacer.</p>
+    </div>
+    <figure>
+      <img src="../pruebas/ui/capturas/03_limpiando_100.png" style="width:56mm" alt="Ventana de Lepton Supress">
+      <figcaption>La ventana de Lepton Supress, limpiando.</figcaption>
+    </figure>
+  </div>
+
+  <h3>a) Elegí tu micrófono</h3>
+  <p>En <b>Ajustes &gt; Micrófono</b>, elegí tus <b>auriculares</b> en la lista. Si dejás
+     <span class="boton">Automático (el que usa Windows)</span>, usa el micrófono que tenga Windows como
+     predeterminado. Si recién conectaste los auriculares y no aparecen, tocá
+     <span class="boton">Actualizar lista</span>.</p>
+  <p>Si un micrófono dice <b>“(no recomendado)”</b>, es un dispositivo virtual de otro programa (por
+     ejemplo Krisp o NVIDIA Broadcast): no lo elijas, elegí tu micrófono real.</p>
+
+  <h3>b) Probá cómo suena: “Probar escuchándome”</h3>
+  <div class="dos-col">
+    <div class="texto">
+      <ol class="pasos">
+        <li>Tocá <span class="boton">Probar escuchándome</span> (debajo de las barras).</li>
+        <li>Elegí <b>tus auriculares</b> y tocá <span class="boton">Empezar a escucharme</span>.
+            No elijas parlantes: se produce acople (un pitido).</li>
+        <li>Hablá y prendé y apagá <b>Limpiar mi micrófono</b> para comparar.</li>
+      </ol>
+      <p>Vas a oír tu voz con un <b>pequeño retraso</b>: es normal.</p>
+    </div>
+    <figure>
+      <img src="../pruebas/ui/capturas/11_probar_dialogo_150.png" style="width:72mm" alt="Probar escuchándome">
+      <figcaption>Elegí tus auriculares (los nombres dependen de tu computadora).</figcaption>
+    </figure>
+  </div>
+
+  <div class="aviso">
+    <span class="tit">Antes de una llamada, salí del modo prueba</span>
+    <p>Mientras te escuchás, aparece un recuadro <b>“Modo prueba: te estás escuchando por…”</b>. En ese modo
+       <b>las llamadas no reciben tu voz limpia</b>. Para volver a la normalidad, tocá
+       <span class="boton">Dejar de escucharme</span> en ese recuadro.</p>
+  </div>
+
+  <h3>c) Elegí qué limpiar</h3>
+  <table class="tabla">
+    <thead><tr><th style="width:33%">Modo</th><th>Qué hace</th></tr></thead>
+    <tr><td class="sintoma">Solo ruido</td>
+        <td>Saca ruidos como teclado, ventilador, tránsito y música. Sirve para la mayoría de los casos
+            y no hay que configurar nada más.</td></tr>
+    <tr><td class="sintoma">Ruido y voces de fondo</td>
+        <td>También apaga las voces de otras personas. <b>Necesita calibrar tu voz</b> una vez y funciona
+            bien <b>solo con auriculares con micrófono</b>.</td></tr>
+  </table>
+
+  <div class="junto">
+  <h3>d) Calibrá tu voz (solo para “Ruido y voces de fondo”)</h3>
+  <p>La primera vez que elegís <b>Ruido y voces de fondo</b>, Lepton Supress te ofrece calibrar tu voz.
+     Si tocás <span class="boton">Ahora no</span>, hasta que calibres solo se saca el ruido; podés hacerlo
+     después con el botón <span class="boton">Calibrar mi voz</span>.</p>
+  <ol class="pasos">
+    <li>Buscá un momento en que <b>no haya nadie hablando cerca</b> y ponete los auriculares.</li>
+    <li>Tocá <span class="boton">Empezar</span>.</li>
+    <li>Leé en voz alta el texto que aparece, <b>hablando normal, como en una llamada</b>, hasta que se
+        complete la barra (tarda unos <b>20 segundos</b>).</li>
+    <li>Cuando diga <b>“¡Listo! Tu voz quedó calibrada.”</b>, tocá <span class="boton">Terminar</span>.</li>
+  </ol>
+  </div>
+  <figure>
+    <img src="../pruebas/ui/capturas/08b_calibracion_intro_150.png" style="width:72mm" alt="Calibrar mi voz">
+    &nbsp;&nbsp;
+    <img src="../pruebas/ui/capturas/08c_calibracion_en_curso_150.png" style="width:72mm" alt="Leé este texto en voz alta">
+    <figcaption>La calibración: primero te explica los pasos y después te pide leer un texto en voz alta.</figcaption>
+  </figure>
+  <p>Si dice <b>“No se pudo calibrar”</b>, tocá <span class="boton">Probar de nuevo</span> y hablá un poco más
+     fuerte o más cerca del micrófono. Si cambiás de auriculares o de lugar, volvé a calibrar con
+     <span class="boton">Volver a calibrar</span>.</p>
+
+  <div class="junto">
+  <h3>e) “Cuánto cortar las voces de fondo”</h3>
+  <p>Con la voz calibrada aparece este control deslizable, que va de <b>“Corta más”</b> a
+     <b>“Deja pasar más”</b>:</p>
+  <ul>
+    <li>Si <b>se corta tu propia voz</b>, movelo hacia <b>“Deja pasar más”</b>.</li>
+    <li>Si <b>se cuelan voces de otros</b>, movelo hacia <b>“Corta más”</b>.</li>
+  </ul>
+  <p>En este modo, la línea <b>Paso de voz</b> muestra <b>“Abierto: pasa tu voz”</b> cuando te deja pasar y
+     <b>“Cerrado: se silencia el fondo”</b> cuando corta.</p>
+  </div>
+</div>
+
+<!-- =============================== PASO 3 =============================== -->
+<div class="seccion">
+  <h2><span class="num">3</span>Usarlo en una llamada o grabación</h2>
+  <ol class="pasos">
+    <li>Fijate que Lepton Supress esté abierto (ícono al lado del reloj) y que <b>Limpiar mi micrófono</b>
+        esté prendido y diga <span class="boton">Limpiando</span>.</li>
+    <li>En el programa de la llamada o de grabación, elegí como <b>micrófono</b>:
+        <b>«Lepton Supress»</b>. Si todavía no se renombró, figura como <b>«CABLE Output»</b>.</li>
+    <li>El <b>parlante o auricular</b> de la llamada se deja como siempre: <b>tus auriculares</b>.
+        No elijas “CABLE Input” como parlante.</li>
+  </ol>
+  <p>Vale para <b>cualquier programa que te deje elegir el micrófono</b>. Estos son los caminos
+     habituales en los más usados:</p>
+  <p class="orientacion"><b>Orientación:</b> estos menús no los probamos en cada programa y pueden variar según
+     la versión. Si no los encontrás, buscá “Audio” o “Micrófono” en la configuración del programa.</p>
+
+  <table class="tabla">
+    <thead><tr><th style="width:22%">Programa</th><th>Dónde se elige el micrófono</th></tr></thead>
+    <tr><td class="sintoma">Google Meet</td>
+        <td>En la llamada: tres puntos (Más opciones) &gt; Configuración &gt; Audio &gt; Micrófono &gt;
+            «Lepton Supress».</td></tr>
+    <tr><td class="sintoma">Zoom</td>
+        <td>Flechita al lado del botón del micrófono (Silenciar / Activar audio) &gt; en
+            “Seleccionar un micrófono”, elegí «Lepton Supress». También en Configuración &gt; Audio &gt; Micrófono.</td></tr>
+    <tr><td class="sintoma">Microsoft Teams</td>
+        <td>En la llamada: Más (…) &gt; Configuración &gt; Configuración del dispositivo &gt; Micrófono &gt;
+            «Lepton Supress». Fuera de una llamada: Configuración &gt; Dispositivos.</td></tr>
+    <tr><td class="sintoma">OBS Studio</td>
+        <td>Archivo &gt; Ajustes &gt; Audio &gt; en “Audio de micrófono/auxiliar”, elegí «Lepton Supress».
+            O agregá una fuente de captura de entrada de audio con ese dispositivo.</td></tr>
+  </table>
+  <p>Si ya tenías Meet, Zoom o Teams abierto cuando se le cambió el nombre al micrófono, cerralo y volvelo a abrir
+     para que vea «Lepton Supress».</p>
+
+  <div class="aviso">
+    <span class="tit">No combines dos limpiezas</span>
+    <p>No uses Lepton Supress junto con <b>Krisp</b>, <b>NVIDIA Broadcast</b> u otros programas que también
+       limpian el micrófono. Si el programa de la llamada tiene su propia supresión o cancelación de ruido,
+       conviene apagarla: dos limpiezas juntas pueden cortar o deformar tu voz.</p>
+  </div>
+</div>
+
+<!-- =============================== BANDEJA =============================== -->
+<div class="seccion">
+  <h2>El ícono al lado del reloj</h2>
+  <p>Lepton Supress queda funcionando en un ícono al lado del reloj de Windows (si no lo ves, tocá la
+     flechita <b>^</b> que muestra los íconos ocultos). Si cerrás la ventana con la X, <b>sigue funcionando</b>
+     ahí (la primera vez te avisa con el mensaje “Lepton Supress sigue abierto”). Un <b>clic</b> en el ícono abre
+     la ventana; con <b>clic derecho</b> aparece este menú:</p>
+
+  <div class="dos-col">
+    <div class="texto">
+      <table class="tabla">
+        <thead><tr><th style="width:40%">Opción</th><th>Para qué sirve</th></tr></thead>
+        <tr><td class="sintoma">Abrir Lepton Supress</td><td>Abre la ventana.</td></tr>
+        <tr><td class="sintoma">Limpiar mi micrófono</td>
+            <td>Prende o apaga la limpieza (con tilde = prendida). Es lo mismo que el interruptor.</td></tr>
+        <tr><td class="sintoma">Micrófono ▸</td>
+            <td><span class="boton">Automático (el que usa Windows)</span>, cada micrófono conectado, y
+                <span class="boton">Actualizar lista</span> para volver a buscarlos.</td></tr>
+        <tr><td class="sintoma">Qué limpiar ▸</td>
+            <td><span class="boton">Solo ruido</span> o <span class="boton">Ruido y voces de fondo</span>.</td></tr>
+        <tr><td class="sintoma">Salir</td><td>Cierra Lepton Supress del todo (ver el aviso de abajo).</td></tr>
+      </table>
+    </div>
+    <figure>
+      <img src="../pruebas/ui/capturas/15_bandeja_menu_150.png" style="width:40mm" alt="Menú del ícono"><br><br>
+      <img src="../pruebas/ui/capturas/15b_bandeja_microfono_150.png" style="width:52mm" alt="Submenú Micrófono">
+      <figcaption>El menú y el submenú “Micrófono”.</figcaption>
+    </figure>
+  </div>
+
+  <h3>Qué indica el ícono</h3>
+  <table class="tabla">
+    <thead><tr><th style="width:16mm">Ícono</th><th>Qué significa</th></tr></thead>
+    <tr><td class="ico"><img src="../pruebas/ui/capturas/icono_limpiando.png" alt=""></td>
+        <td><b>Punto verde:</b> está limpiando tu micrófono.</td></tr>
+    <tr><td class="ico"><img src="../pruebas/ui/capturas/icono_apagado.png" alt=""></td>
+        <td><b>Gris:</b> la limpieza está apagada (tu voz pasa sin limpiar).</td></tr>
+    <tr><td class="ico"><img src="../pruebas/ui/capturas/icono_normal.png" alt=""></td>
+        <td><b>Sin punto:</b> está preparando la limpieza o buscando el micrófono. Esperá unos segundos.</td></tr>
+    <tr><td class="ico"><img src="../pruebas/ui/capturas/icono_aviso.png" alt=""></td>
+        <td><b>Punto ámbar:</b> tu voz sale sin limpiar. Abrí la ventana y mirá el aviso.</td></tr>
+    <tr><td class="ico"><img src="../pruebas/ui/capturas/icono_error.png" alt=""></td>
+        <td><b>Punto rojo:</b> hay un problema. Abrí la ventana y mirá el aviso.</td></tr>
+  </table>
+  <p>Si dejás el mouse encima del ícono, también te dice el estado y qué micrófono usa.</p>
+
+  <div class="aviso">
+    <span class="tit">Ojo con “Salir”</span>
+    <p>Si cerrás Lepton Supress con <b>Salir</b>, por el micrófono «Lepton Supress» deja de salir tu voz:
+       <b>en la llamada no te van a escuchar</b>. Volvé a abrirlo, o elegí tu micrófono normal en el programa
+       de la llamada.</p>
+  </div>
+
+  <h3>Que se abra solo al prender la computadora</h3>
+  <p>El instalador lo deja activado. Para cambiarlo, en <b>Ajustes</b> marcá o desmarcá
+     <span class="boton">Abrir Lepton Supress al prender la computadora</span>. Al prender la PC, Lepton Supress
+     arranca solo y queda en el ícono al lado del reloj, <b>sin abrir la ventana</b>. Al principio puede decir
+     <b>“Buscando el micrófono…”</b> mientras Windows termina de preparar el sonido.</p>
+  <p>Si además querés que arranque limpiando sin tocar nada, marcá también
+     <span class="boton">Empezar a limpiar al abrir Lepton Supress</span>.</p>
+</div>
+
+<!-- =============================== LÍMITES =============================== -->
+<div style="margin-top:8mm">
+  <h2>Lo que conviene saber</h2>
+  <ul>
+    <li><b>No separa dos voces que hablan a la vez.</b> Si un compañero habla al mismo tiempo que vos, su voz
+        puede colarse mientras hablás.</li>
+    <li><b>El modo “Ruido y voces de fondo” necesita auriculares con micrófono</b> y que hables a un volumen
+        parecido al de la calibración. Si hablás mucho más bajo, puede cortar tu propia voz: mové
+        <b>“Cuánto cortar las voces de fondo”</b> hacia <b>“Deja pasar más”</b> o volvé a calibrar.</li>
+    <li><b>Windows muestra el micrófono “en uso”</b> mientras Lepton Supress está abierto, aunque no estés en
+        una llamada. Es normal: lo usa para pasar tu voz al micrófono virtual.</li>
+    <li><b>Si lo cerrás con “Salir”</b>, la llamada deja de recibir tu voz por «Lepton Supress»: hay que volver
+        a abrirlo o elegir tu micrófono normal en el programa de llamadas.</li>
+    <li><b>No lo combines</b> con Krisp, NVIDIA Broadcast ni con la supresión de ruido del propio programa de
+        llamadas.</li>
+    <li>Hay un <b>pequeño retraso</b> en la voz. En una llamada no se nota; se nota solo cuando te escuchás a vos
+        mismo con “Probar escuchándome”.</li>
+  </ul>
+
+  <h2 style="margin-top:8mm">Problemas frecuentes</h2>
+  <p>Primero probá lo más simple: cerrá Lepton Supress del todo (ícono al lado del reloj &gt; Salir) y volvé a
+     abrirlo.</p>
+  <table class="tabla">
+    <thead><tr><th>Lo que pasa</th><th>Qué hacer</th></tr></thead>
+    <tr><td class="sintoma">En la llamada no me escuchan</td>
+        <td><ul>
+          <li>En el programa de la llamada, el micrófono tiene que ser <b>«Lepton Supress»</b> (o «CABLE Output»).</li>
+          <li>Lepton Supress tiene que estar abierto (no cerrado con “Salir”) y la barra <b>Tu micrófono</b> se
+              tiene que mover cuando hablás. Si no se mueve, revisá en <b>Ajustes &gt; Micrófono</b> que estén
+              elegidos tus auriculares.</li>
+          <li>Fijate que no esté el recuadro <b>“Modo prueba”</b>: si está, tocá
+              <span class="boton">Dejar de escucharme</span>.</li>
+        </ul></td></tr>
+    <tr><td class="sintoma">En la llamada no encuentro «Lepton Supress» en la lista de micrófonos</td>
+        <td><ul>
+          <li>Buscá <b>«CABLE Output»</b>: es el mismo micrófono, todavía sin el nombre nuevo.</li>
+          <li>Cerrá y volvé a abrir el programa de llamadas (Meet: recargá la página) para que vuelva a leer la lista.</li>
+          <li>Si no está ninguno de los dos: falta instalar VB-CABLE o reiniciar (ver la fila de abajo).</li>
+        </ul></td></tr>
+    <tr><td class="sintoma">Lepton Supress dice que falta el micrófono virtual</td>
+        <td>Falta instalar VB-CABLE (por ejemplo, si al instalar no tenías permisos de administrador o tocaste
+            “Ahora no”) o falta reiniciar la computadora. Volvé a abrir <b>Instalar Lepton Supress.exe</b> con
+            alguien que tenga permisos de administrador, y reiniciá.</td></tr>
+    <tr><td class="sintoma">No escucho nada de la PC después de instalar VB-CABLE</td>
+        <td>Windows dejó el cable como salida de sonido. Clic en el <b>ícono del parlante</b> al lado del reloj y
+            elegí <b>tus auriculares</b> (ver el aviso del paso 1).</td></tr>
+    <tr><td class="sintoma">Me escucho o me escuchan entrecortado</td>
+        <td>Si aparece el aviso <i>“Esta computadora no llega a tiempo con «Mejor calidad». Probá «Liviano» en
+            Opciones avanzadas.”</i>: en <b>Ajustes</b>, abrí <span class="boton">Opciones avanzadas</span> y en
+            <b>Motor de limpieza</b> elegí <span class="boton">Liviano (para PCs más lentas)</span>. También
+            ayuda cerrar otros programas pesados.</td></tr>
+    <tr><td class="sintoma">Se corta mi propia voz</td>
+        <td>En modo “Ruido y voces de fondo”: mové <b>“Cuánto cortar las voces de fondo”</b> hacia
+            <b>“Deja pasar más”</b>, o volvé a calibrar hablando como lo hacés en las llamadas. Si no necesitás
+            apagar voces, usá <b>“Solo ruido”</b>.</td></tr>
+    <tr><td class="sintoma">Se cuela la voz de un compañero</td>
+        <td>Usá <b>“Ruido y voces de fondo”</b> (con la voz calibrada) y mové el control hacia
+            <b>“Corta más”</b>. Si hablan al mismo tiempo que vos, no se puede separar.</td></tr>
+    <tr><td class="sintoma">Al prender la PC no arranca solo</td>
+        <td><ul>
+          <li>Buscá el ícono en los íconos ocultos (flechita <b>^</b> al lado del reloj): arranca sin abrir la ventana.</li>
+          <li>Abrí Lepton Supress y revisá en <b>Ajustes</b> que esté marcada
+              <span class="boton">Abrir Lepton Supress al prender la computadora</span>.</li>
+          <li>Si abajo dice <i>“Está desactivado desde el Administrador de tareas de Windows. Marcalo para volver
+              a activarlo.”</i>, marcá la casilla de nuevo.</li>
+        </ul></td></tr>
+    <tr><td class="sintoma">Aparece un aviso rojo “Hay un problema” o “Se desconectó el micrófono”</td>
+        <td>Leé lo que dice el aviso. Si desconectaste los auriculares, volvé a conectarlos y prendé de nuevo la
+            limpieza (o tocá <span class="boton">Reintentar</span> si aparece).</td></tr>
+  </table>
+
+  <div class="junto">
+  <h3>Si sigue fallando: el Diagnóstico</h3>
+  <p>Abrí <b>menú Inicio &gt; Lepton Supress &gt; “Diagnóstico de Lepton Supress”</b>. Conviene hacerlo fuera de
+     una llamada. Se abre una ventana negra que, en menos de un minuto:</p>
+  <ol class="pasos">
+    <li>Muestra los micrófonos y salidas que ve Windows, y cuáles usaría Lepton Supress.</li>
+    <li>Mide si la computadora llega a tiempo con cada motor de limpieza (unos segundos por motor, sin usar el
+        micrófono).</li>
+    <li>Prueba el micrófono durante 5 segundos: cuando lo pida, <b>hablá cerca del micrófono</b>. No se graba
+        nada y no sale ningún sonido.</li>
+  </ol>
+  <p>Al terminar guarda en el <b>Escritorio</b> un archivo <b>“Diagnostico Lepton Supress (fecha y hora).txt”</b>.
+     Apretá <b>Enter</b> para cerrar la ventana y mandale ese archivo, con una explicación corta, a la persona que te pasó el instalador.<!-- SOPORTE --></p>
+  </div>
+</div>
+
+<!-- =============================== ACTUALIZAR / DESINSTALAR =============================== -->
+<div class="seccion">
+  <h2>Actualizar y desinstalar</h2>
+  <h3 style="margin-top:0">Actualizar a una versión nueva</h3>
+  <p>Hacé doble clic en el <b>Instalar Lepton Supress.exe</b> de la versión nueva, igual que en el paso 1.</p>
+  <ul>
+    <li>Si Lepton Supress está abierto, el instalador le pide que se cierre solo. Si no puede, aparece la
+        pantalla <b>“Lepton Supress está abierta”</b>: si estás en una llamada, tocá
+        <span class="boton">No, la cierro yo</span>, terminá la llamada, cerrala (ícono junto al reloj &gt; Salir)
+        y volvé a abrir el instalador; si no, <span class="boton">Sí, cerrarla</span>.</li>
+    <li>Si VB-CABLE ya está instalado, no se vuelve a instalar.</li>
+    <li><b>Tu configuración se conserva</b> (micrófono elegido, calibración de la voz) y también lo que hayas
+        elegido sobre abrirse al prender la computadora.</li>
+  </ul>
+
+  <h3>Desinstalar</h3>
+  <ol class="pasos">
+    <li>Abrí <b>menú Inicio &gt; Lepton Supress &gt; “Desinstalar Lepton Supress”</b> y confirmá con <b>Sí</b>.
+        Si Lepton Supress está abierto, se cierra.</li>
+    <li>Se apaga el inicio automático al prender la computadora.</li>
+    <li>Si el instalador le había cambiado el nombre al micrófono virtual, te pregunta
+        si querés devolverle su nombre original (normalmente «CABLE Output»). Puede pedir permiso de administrador.</li>
+    <li>Al final te pregunta si también querés <b>borrar tu configuración</b> (micrófono elegido, calibración de la
+        voz). Si pensás volver a instalarlo, tocá <b>No</b>.</li>
+  </ol>
+  <p>Se borran el programa, el acceso directo del Escritorio y la carpeta del menú Inicio.</p>
+  <div class="nota">
+    <span class="tit">VB-CABLE no se desinstala</span>
+    <p>Es un programa aparte, de VB-Audio, y puede que lo uses para otras cosas. Si querés sacarlo: abrí su
+       instalador oficial (<span class="ruta">VBCABLE_Setup_x64.exe</span>, de www.vb-cable.com) con
+       “Ejecutar como administrador”, elegí la opción para quitar el driver y reiniciá la computadora.</p>
+  </div>
+
+  <h2 style="margin-top:10mm">Soporte</h2>
+  <p>Si algo no funciona, avisale a la persona que te pasó el instalador.<!-- SOPORTE: acá se puede poner un contacto real (nombre, mail o interno) --> Mandale una explicación corta de qué pasó y, si podés, el archivo del Diagnóstico o una captura de la pantalla.</p>
+</div>
+
+</body>
+</html>

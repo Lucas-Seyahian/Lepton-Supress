@@ -1,0 +1,16 @@
+Pesos del modelo DeepFilterNet3 usados por Lepton Supress (motor "calidad") - origen
+
+Carpeta: DeepFilterNet3/  (config.ini y checkpoints/model_120.ckpt.best)
+Copiados el 09/12/2026 desde la carpeta de pruebas previas del proyecto, donde se habian
+bajado a mano del archivo oficial:
+  Archivo: DeepFilterNet3.zip (7.986.207 bytes)
+  SHA-256 del zip: 49c52edc8947ae1f9bf50d81530beaf3a2c3245aeaf34b6f31ff535cd22284d2
+  URL: https://github.com/Rikorose/DeepFilterNet/raw/main/models/DeepFilterNet3.zip
+  (es la misma URL que usa el paquete oficial deepfilternet, df/enhance.py, maybe_download_model)
+
+SHA-256 de checkpoints/model_120.ckpt.best (8.714.073 bytes):
+  23b92884f63ccf54bb026014604625ab231657b6480df65db4095c4c171e6003
+(verificado: identico al de la copia de origen)
+
+Licencia (README del repositorio oficial de DeepFilterNet): codigo y pesos con doble
+licencia MIT o Apache-2.0.

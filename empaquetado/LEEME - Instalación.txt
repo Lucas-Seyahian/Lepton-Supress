@@ -1,0 +1,25 @@
+LEPTON SUPRESS - Léeme
+======================
+
+Lepton Supress limpia el micrófono en vivo durante las llamadas (Meet, Zoom, Teams, OBS).
+
+TODAS LAS INSTRUCCIONES (cómo instalar, cómo usarla en cada programa, qué hacer si algo
+falla) están en la "Guía de Lepton Supress.pdf". Después de instalar, también la abrís desde
+menú Inicio > Lepton Supress > "Instrucciones de Lepton Supress".
+
+Para instalar: doble clic en "Instalar Lepton Supress".
+
+Si necesitás ayuda, preguntale a {CONTACTO_SOPORTE}.
+
+
+MICRÓFONO VIRTUAL VB-CABLE (aviso de licencia)
+----------------------------------------------
+Lepton Supress usa el micrófono virtual VB-CABLE, que NO es parte de Lepton Supress:
+es un producto de VB-Audio (origen: www.vb-cable.com). Si el instalador lo trae, lo ofrece
+tal cual lo publica VB-Audio, sin cambios, y abre su instalador oficial.
+
+  "VB-CABLE is a donationware, all participations are welcome."
+  (VB-CABLE es "donationware": se usa gratis y su autor agradece las donaciones.)
+
+Licencia: https://vb-audio.com/Services/licensing.htm
+VB-Audio pide, en esa página, que el uso profesional o en empresas se pague con una licencia.
