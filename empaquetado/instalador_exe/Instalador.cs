@@ -17,6 +17,13 @@
 //
 // Modo de prueba sin ventanas: --auto (ver Opciones). Nunca reinicia en --auto.
 //
+// Modo actualización: --actualizar (lo usa la app cuando la persona toca "Actualizar ahora"; ver
+// lepton_supress\actualizaciones.py). Muestra la misma ventana con el progreso, cierra la app abierta
+// (instalar.ps1 le pide --salir), instala encima manteniendo la configuración y las marcas de la
+// instalación, NO pregunta nada que no haga falta, NO ofrece ni toca VB-CABLE ni el nombre del
+// micrófono virtual, vuelve a abrir Lepton Supress y termina con un mensaje corto. Sin administrador.
+// Si en la carpeta de destino no hay una instalación de Lepton Supress, no hace nada y lo dice.
+//
 // Versión: VersionLepton.Texto NO está en este archivo. La genera armar.py al compilar (un .cs chico en la
 // carpeta temporal, con la versión de lepton_supress\version.py y las propiedades del .exe), así que este
 // archivo solo compila junto con ese.
@@ -50,6 +57,7 @@ namespace LeptonSupressInstalador
         public string RespCable = "si", RespForzarCierre = "no", RespAbrir = "no";
         public string PaqueteCable;       // otro zip de VB-CABLE (pruebas)
         public bool SoloCable;            // pruebas: saltea descomprimir e instalar la app
+        public bool Actualizar;           // modo actualización (lo usa la app; ver arriba)
 
         public static Opciones Leer(string[] a)
         {
@@ -70,6 +78,7 @@ namespace LeptonSupressInstalador
                 else if (k == "--paquete-cable") o.PaqueteCable = sig();
                 else if (k == "--simular-uac-cancelado") o.SimularUacCancelado = true;
                 else if (k == "--solo-cable") o.SoloCable = true;
+                else if (k == "--actualizar") o.Actualizar = true;
                 else if (k == "--instalar-cable") o.RespCable = sig();
                 else if (k == "--forzar-cierre") o.RespForzarCierre = sig();
                 else if (k == "--abrir") o.RespAbrir = sig();
@@ -144,6 +153,8 @@ namespace LeptonSupressInstalador
         public const string TituloNombre = "Nombre del micrófono virtual";
         public const string TituloFinal = "Listo";
         public const string TituloError = "No se pudo instalar";
+        public const string TituloActualizado = "Actualización lista";
+        public const string TituloErrorActualizar = "No se pudo actualizar";
         public const string BotonAbrir = "Abrir Lepton Supress ahora";
         // CONTACTO DE SOPORTE: es el ÚNICO lugar donde se escribe. Lo usan las pantallas de este
         // instalador ("...preguntale a <Soporte>.", "...mandale a <Soporte> el archivo: ...") y armar.py
@@ -346,6 +357,7 @@ namespace LeptonSupressInstalador
                     return Error("Lepton Supress necesita Windows de 64 bits.");
 
                 if (o.SoloCable) return Final(PasoCable(temporal));
+                if (o.Actualizar) return Actualizar();
 
                 // 1) Descomprimir
                 string raiz = Descomprimir();
@@ -390,7 +402,7 @@ namespace LeptonSupressInstalador
         {
             log.Linea("ERROR: " + texto);
             bool m;
-            ui.Elegir(Textos.TituloError, texto + "\n\nSi no sabés cómo seguir, mandale a " + Textos.Soporte +
+            ui.Elegir(o.Actualizar ? Textos.TituloErrorActualizar : Textos.TituloError, texto + "\n\nSi no sabés cómo seguir, mandale a " + Textos.Soporte +
                       " el archivo:\n" + log.Ruta, new[] { "Cerrar" }, null, false, out m, true);
             return 1;
         }
@@ -443,9 +455,56 @@ namespace LeptonSupressInstalador
             return Path.Combine(temporal, "LeptonSupress");
         }
 
+        // -------------------------------------------------------------------- Modo actualización
+        public const string TextoActualizado = "Lepton Supress se actualizó a la versión ";
+
+        int Actualizar()
+        {
+            log.Linea("MODO ACTUALIZAR. Destino: " + Destino);
+            string exe = Path.Combine(Destino, "python", "LeptonSupress.exe");
+            // Solo encima de una instalación de Lepton Supress (la marca la deja instalar.ps1).
+            if (!File.Exists(Path.Combine(Destino, "LEPTON_SUPRESS.txt")) || !File.Exists(exe))
+                return Error("Lepton Supress no está instalada en esta computadora, así que no se puede actualizar.\n\n" +
+                             "Para instalarla usá \"Instalar Lepton Supress\".");
+
+            string raiz = Descomprimir();
+            if (raiz == null) return 1;
+            string programa = Path.Combine(raiz, "programa");
+            int rc = CorrerInstalarPs1(programa, false);
+            if (rc == 2)
+            {
+                bool m;
+                int r = ui.Elegir(Textos.TituloForzar,
+                    "Lepton Supress está abierta y no se pudo cerrar sola.\n\nSi estás en una llamada, tocá " +
+                    "\"No, la cierro yo\", terminá la llamada y volvé a tocar \"Actualizar ahora\" en Lepton Supress.\n\n" +
+                    "¿La cierro a la fuerza ahora?", new[] { "Sí, cerrarla", "No, la cierro yo" }, null, false, out m, true);
+                if (r != 0)
+                {
+                    log.Linea("No se actualizó: la persona eligió cerrarla ella.");
+                    return 1;
+                }
+                rc = CorrerInstalarPs1(programa, true);
+            }
+            if (rc != 0)
+            {
+                // Que la persona no se quede sin la app: se vuelve a abrir la que haya.
+                if (File.Exists(exe)) { try { Abrir(exe); } catch (Exception ex) { log.Linea("No se pudo abrir: " + ex.Message); } }
+                return Error("No se pudo actualizar Lepton Supress (código " + rc + ").");
+            }
+            if (Cancelado) return 1;
+
+            // Se vuelve a abrir y se avisa en corto.
+            try { Abrir(exe); } catch (Exception ex) { log.Linea("No se pudo abrir: " + ex.Message); }
+            bool marcada;
+            ui.Elegir(Textos.TituloActualizado, TextoActualizado + VersionLepton.Texto + ".",
+                      new[] { "Cerrar" }, null, false, out marcada, false);
+            return 0;
+        }
+
         int CorrerInstalarPs1(string programa, bool forzar)
         {
-            ui.Progreso("Copiando Lepton Supress a esta computadora (puede tardar un minuto)...", -1);
+            ui.Progreso(o.Actualizar ? "Actualizando Lepton Supress (puede tardar un minuto)..."
+                                     : "Copiando Lepton Supress a esta computadora (puede tardar un minuto)...", -1);
             var a = new StringBuilder();
             a.Append("-NoProfile -ExecutionPolicy Bypass -File \"" + Path.Combine(programa, "instalacion", "instalar.ps1") + "\" -SinPreguntas");
             if (o.Destino != null) a.Append(" -Destino \"" + o.Destino + "\"");
@@ -780,9 +839,12 @@ namespace LeptonSupressInstalador
         public Instalacion Trabajo;
         bool terminado;
 
-        public Pantalla(Icon icono)
+        readonly bool actualizar;
+
+        public Pantalla(Icon icono, bool actualizar)
         {
-            Text = "Instalar Lepton Supress";
+            this.actualizar = actualizar;
+            Text = actualizar ? "Actualizar Lepton Supress" : "Instalar Lepton Supress";
             if (icono != null) Icon = icono;
             Font = new Font("Segoe UI", 10.5f);
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -806,7 +868,7 @@ namespace LeptonSupressInstalador
             FormClosing += (s, e) =>
             {
                 if (terminado) return;
-                if (MessageBox.Show(this, "¿Cancelar la instalación?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                if (MessageBox.Show(this, this.actualizar ? "¿Cancelar la actualización?" : "¿Cancelar la instalación?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                 { e.Cancel = true; return; }
                 if (Trabajo != null) Trabajo.Cancelado = true;
                 elegido = -1; listo.Set();
@@ -874,7 +936,7 @@ namespace LeptonSupressInstalador
             Application.SetCompatibleTextRenderingDefault(false);
             Icon icono = null;
             try { icono = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
-            var pant = new Pantalla(icono);
+            var pant = new Pantalla(icono, o.Actualizar);
             var trabajo = new Instalacion(o, pant, log);
             pant.Trabajo = trabajo;
             int codigo = 0;

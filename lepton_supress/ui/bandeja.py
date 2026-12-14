@@ -7,6 +7,7 @@ Menú (clic derecho):
     Micrófono  >  Automático (el que usa Windows) / cada micrófono real /
                   Actualizar lista
     Qué limpiar  >  Solo ruido / Ruido y voces de fondo
+    Actualizar a la versión X…      (solo si hay una versión nueva para avisar)
     Salir
 
 La bandeja no decide nada: avisa con señales y la ventana hace lo mismo que
@@ -21,7 +22,7 @@ from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QAction, QActionGroup
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
-from lepton_supress.contrato import MODO_RUIDO, MODO_RUIDO_Y_VOCES, NOMBRE_APP
+from lepton_supress.contrato import MODO_RUIDO, MODO_RUIDO_Y_VOCES, NOMBRE_APP, buscar_nombre
 from lepton_supress.ui.icono import VARIANTES, crear_icono
 
 TEXTO_AUTOMATICO = "Automático (el que usa Windows)"
@@ -54,6 +55,7 @@ class Bandeja(QObject):
     pedir_actualizar = Signal()         # volver a buscar micrófonos
     pedir_modo = Signal(str)            # MODO_RUIDO o MODO_RUIDO_Y_VOCES
     pedir_salir = Signal()
+    pedir_nueva_version = Signal()      # ver la versión nueva (ítem del menú o clic en su globo)
 
     def __init__(self, parent: Optional[QObject] = None, demostracion: bool = False):
         super().__init__(parent)
@@ -93,6 +95,10 @@ class Bandeja(QObject):
             accion.triggered.connect(lambda _c, m=modo: self.pedir_modo.emit(m))
             self.menu_modo.addAction(accion)
 
+        # Versión nueva: se agrega al menú solo cuando hay una para avisar.
+        self.accion_nueva_version = QAction("", self)
+        self.accion_nueva_version.triggered.connect(self.pedir_nueva_version.emit)
+
         self.accion_salir = QAction("Salir", self.menu)
         self.accion_salir.triggered.connect(self.pedir_salir.emit)
 
@@ -108,6 +114,8 @@ class Bandeja(QObject):
 
         self.icono.setContextMenu(self.menu)
         self.icono.activated.connect(self._activado)
+        self.icono.messageClicked.connect(self._globo_tocado)
+        self.tipo_ultimo_globo = ""
         self.variante = "apagado"
         self.poner_microfonos([], None)
         self.poner_situacion("apagado", False)
@@ -117,6 +125,20 @@ class Bandeja(QObject):
         # Clic izquierdo o doble clic sobre el ícono: abrir la ventana.
         if motivo in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick):
             self.pedir_abrir.emit()
+
+    def _globo_tocado(self) -> None:
+        if self.tipo_ultimo_globo == "actualizacion":
+            self.pedir_nueva_version.emit()
+
+    def poner_nueva_version(self, texto: Optional[str]) -> None:
+        """Muestra (con ese texto) u oculta el ítem "Actualizar a la versión X…"."""
+        esta = self.accion_nueva_version in self.menu.actions()
+        if texto:
+            self.accion_nueva_version.setText(texto)
+            if not esta:
+                self.menu.insertAction(self.accion_salir, self.accion_nueva_version)
+        elif esta:
+            self.menu.removeAction(self.accion_nueva_version)
 
     def poner_situacion(self, situacion: str, encendido: bool, texto: Optional[str] = None,
                         microfono: Optional[str] = None, puede_encender: bool = True) -> None:
@@ -162,21 +184,22 @@ class Bandeja(QObject):
             self.grupo_microfono.addAction(accion)
             self.menu_microfono.addAction(accion)
             self.acciones_microfono.append(accion)
-            accion.setChecked(nombre == elegido)
             return accion
 
-        agregar(TEXTO_AUTOMATICO, None)
-        nombres = set()
+        # El elegido se busca con la misma regla que el servicio (contrato.buscar_nombre):
+        # si Windows le cambió el número al USB ("3- Jabra" -> "4- Jabra"), se tilda el
+        # que se encontró. La elección guardada no se cambia (solo con un clic).
+        encontrado = buscar_nombre([d.nombre for d in lista], elegido) if elegido else None
+        agregar(TEXTO_AUTOMATICO, None).setChecked(elegido is None)
         for d in lista:
             texto = d.nombre_corto or d.nombre
             tip = d.nombre
             if d.virtual_de_terceros:
                 texto += " (no recomendado)"
                 tip = f"{d.nombre}\n{texto_terceros}" if texto_terceros else d.nombre
-            agregar(texto, d.nombre, tip)
-            nombres.add(d.nombre)
-        if elegido and elegido not in nombres:
-            agregar(f"{elegido} (no conectado)", elegido)
+            agregar(texto, d.nombre, tip).setChecked(encontrado is not None and d.nombre == encontrado)
+        if elegido and encontrado is None:
+            agregar(f"{elegido} (no conectado)", elegido).setChecked(True)
         self.menu_microfono.addSeparator()
         self.menu_microfono.addAction(self.accion_actualizar)
 
@@ -194,5 +217,11 @@ class Bandeja(QObject):
         self.icono.hide()
 
     def mensaje(self, titulo: str, texto: str, problema: bool = False) -> None:
+        self.tipo_ultimo_globo = ""
         icono = self._iconos["error" if problema else "normal"]
         self.icono.showMessage(titulo, texto, icono, 8000)
+
+    def mensaje_actualizacion(self, titulo: str, texto: str) -> None:
+        """Globo de versión nueva: si se le hace clic, se abre el diálogo."""
+        self.mensaje(titulo, texto, problema=False)
+        self.tipo_ultimo_globo = "actualizacion"

@@ -1,0 +1,22 @@
+NOVEDADES DE LEPTON SUPRESS
+===========================
+
+Acá se escribe, con palabras simples, qué trae cada versión nueva. Lo que pongas
+acá es lo que ve la gente en el aviso "Hay una versión nueva" de la app.
+
+Cómo se escribe:
+  - Cada versión empieza con su número entre corchetes, por ejemplo [1.2.0].
+  - Debajo, una línea por novedad, empezando con un guion y un espacio ("- ").
+  - Frases cortas y simples, sin palabras técnicas. Cada una en UNA sola línea
+    (hasta 300 letras). Como mucho 30 novedades por versión.
+  - La versión más nueva va arriba de todo.
+  - Las líneas que no empiezan con "- " ni con "[" no se usan (como estas).
+
+Después de escribirlas: empaquetado\publicar.py (ver el README, "Cómo sacar una
+versión nueva").
+
+[1.1.0]
+- Ahora Lepton Supress te avisa cuando hay una versión nueva y te muestra qué trae. Podés actualizarla con un solo clic, dejarla para más tarde o no actualizarla.
+- Tu configuración se mantiene al actualizar.
+- Arreglamos que, al prender la computadora, a veces no quedaba elegido tu micrófono.
+- Si Windows le cambia el número a tu micrófono USB (por ejemplo, de "3- Jabra" a "4- Jabra"), la app lo sigue reconociendo y ya no lo muestra como "no conectado".

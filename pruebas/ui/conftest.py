@@ -57,6 +57,42 @@ def sin_elevacion_real(monkeypatch):
     monkeypatch.setattr(renombrar, "ejecutar_ayudante", prohibido)
 
 
+LOCALES = ("127.0.0.1", "localhost", "::1")
+
+
+@pytest.fixture(autouse=True)
+def sin_internet(monkeypatch):
+    """Ninguna prueba sale a internet: solo se permite conectarse a esta PC
+    (los servidores de prueba escuchan en 127.0.0.1)."""
+    import socket
+
+    conectar, conectar_ex, resolver = socket.socket.connect, socket.socket.connect_ex, socket.getaddrinfo
+
+    def revisar(direccion):
+        host = direccion[0] if isinstance(direccion, tuple) else direccion
+        if host not in LOCALES:
+            raise AssertionError(f"Una prueba intentó salir a internet ({host})")
+
+    def connect(self, direccion):
+        if self.family in (socket.AF_INET, socket.AF_INET6):
+            revisar(direccion)
+        return conectar(self, direccion)
+
+    def connect_ex(self, direccion):
+        if self.family in (socket.AF_INET, socket.AF_INET6):
+            revisar(direccion)
+        return conectar_ex(self, direccion)
+
+    def getaddrinfo(host, *a, **k):
+        if host not in LOCALES and host is not None:
+            raise AssertionError(f"Una prueba intentó salir a internet ({host})")
+        return resolver(host, *a, **k)
+
+    monkeypatch.setattr(socket.socket, "connect", connect)
+    monkeypatch.setattr(socket.socket, "connect_ex", connect_ex)
+    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+
+
 @pytest.fixture
 def ruta_cfg(tmp_path):
     """Configuración en una carpeta temporal (no se toca la del usuario)."""

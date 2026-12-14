@@ -70,8 +70,42 @@ def pausa(segundos):
     esperar(lambda: False, segundos)
 
 
+class ActualizadorFalso:
+    """Sin red: contesta siempre lo mismo (para las capturas de actualizaciones y de la Ayuda)."""
+
+    def __init__(self, nueva=None):
+        from lepton_supress import actualizaciones
+        from lepton_supress.version import __version__
+        self.instalada = __version__
+        self.resultado = (actualizaciones.Resultado(actualizaciones.NUEVA, nueva) if nueva
+                          else actualizaciones.Resultado(actualizaciones.AL_DIA))
+
+    def revisar(self):
+        return self.resultado
+
+    def puede_actualizar(self):
+        return True
+
+
+def version_nueva_de_ejemplo():
+    """Una versión inventada, más nueva que la actual, para mostrar el aviso en la guía."""
+    import json as _json
+    from lepton_supress import actualizaciones
+    from lepton_supress.version import __version__
+    a, b, c = actualizaciones.version_tupla(__version__)
+    nueva = f"{a}.{b + 1}.0"
+    datos = {"formato": 1, "versiones": [{
+        "version": nueva, "fecha": "2027-01-15",
+        "novedades": ["Mejoramos la limpieza del ruido de teclado.",
+                      "Arreglamos detalles en los avisos."],
+        "url": f"{actualizaciones.PREFIJO_DESCARGA}v{nueva}/LeptonSupress-Actualizacion-{nueva}.exe",
+        "tamano": 230_000_000, "sha256": "0" * 64}]}
+    return actualizaciones.buscar_nueva(
+        actualizaciones.leer_informacion(_json.dumps(datos).encode()), __version__)
+
+
 def ventana(escenario="normal", cfg=None, demostracion=False, bandeja=False,
-            arranque_bandeja=False, **kw):
+            arranque_bandeja=False, actualizador=None, **kw):
     ruta = os.path.join(temporal, f"cfg_{len(ventanas)}.json")
     if cfg is not None:
         contrato.guardar_config(cfg, ruta)
@@ -80,7 +114,8 @@ def ventana(escenario="normal", cfg=None, demostracion=False, bandeja=False,
     s = ServicioSimulado(escenario=escenario, **opciones)
     v = VentanaPrincipal(s, ruta_config=ruta, usar_bandeja=bandeja,
                          intervalo_estado=0.05, demostracion=demostracion,
-                         arranque_bandeja=arranque_bandeja)
+                         arranque_bandeja=arranque_bandeja,
+                         actualizador=actualizador, demora_actualizaciones=0.0)
     if v.bandeja is not None:
         v.bandeja.mensaje = lambda *a, **k: None    # sin globos en las capturas
     v.show()
@@ -187,8 +222,8 @@ popup = v.combo_micro.view().window()
 guardar(popup, "09b_lista_microfonos")
 v.combo_micro.hidePopup()
 
-# 10. Ayuda
-v = ventana()
+# 10. Ayuda (con el botón "Buscar actualizaciones")
+v = ventana(actualizador=ActualizadorFalso())
 d = v.abrir_ayuda()
 guardar(d, "10_ayuda")
 
@@ -253,6 +288,28 @@ guardar(v, "17_renombrar_microfono")
 v.aviso_renombrar.boton.click()
 esperar(lambda: v.aviso_renombrar.titulo.text().startswith("Listo"))
 guardar(v.aviso_renombrar, "17b_renombrar_listo")
+
+# 18. Actualizaciones: cartel en la ventana, diálogo "Qué trae", ítem de la bandeja y la Ayuda
+#     después de "Buscar actualizaciones" (todo con un actualizador falso: nada de red).
+v = ventana(bandeja=True, actualizador=ActualizadorFalso(version_nueva_de_ejemplo()))
+esperar(lambda: not v.aviso_actualizacion.isHidden())
+v.scroll.verticalScrollBar().setValue(0)
+guardar(v, "18_actualizacion_cartel")
+guardar(v.aviso_actualizacion, "18a_actualizacion_cartel_solo")
+d = v.abrir_actualizacion()
+esperar(lambda: d.isVisible())
+guardar(d, "18b_actualizacion_dialogo")
+d.reject()
+menu = v.bandeja.menu
+menu.popup(QPoint(20, 20))
+pausa(0.2)
+guardar(menu, "18c_bandeja_actualizar")
+menu.hide()
+v = ventana(actualizador=ActualizadorFalso())
+d = v.abrir_ayuda()
+d.boton_buscar.click()
+esperar(lambda: d.resultado_busqueda.text().startswith("Ya tenés"))
+guardar(d, "18d_ayuda_ya_tenes_la_ultima")
 
 # Íconos: tamaño real (sobre barra oscura y clara) y agrandados para mirarlos.
 if SUFIJO == "100":

@@ -29,6 +29,15 @@ dispositivos cada pocos segundos (solo mientras dure eso) y, cuando el elegido
 aparece, le pide al servicio reabrir() para pasarse a él. No se hace durante
 una calibración ni con la prueba "escucharme" (se espera a que terminen). La
 elección guardada (Config.microfono) nunca se cambia sola.
+
+Actualizaciones (solo si se le pasa un `actualizador`; ver ui/actualizar.py y
+actualizaciones.py): un rato después de abrir (con --bandeja, después de la
+espera inicial) y después una vez cada 24 horas, revisa en un hilo aparte si hay
+una versión nueva. Si la hay, avisa SIN ventanas emergentes: un cartel en la
+ventana, un ítem en el menú de la bandeja y un globo (como mucho uno por día por
+versión). Si la revisión automática falla, no se muestra nada y se reintenta en
+una hora. La casilla "Avisarme cuando haya una versión nueva" la apaga; el botón
+"Buscar actualizaciones" de la Ayuda anda siempre.
 """
 
 from __future__ import annotations
@@ -51,7 +60,8 @@ from lepton_supress import contrato
 from lepton_supress.contrato import (MODO_APAGADO, MODO_RUIDO, MODO_RUIDO_Y_VOCES,
                                      MOTOR_CALIDAD, MOTOR_LIVIANO, NOMBRE_APP,
                                      Config, Dispositivo, Dispositivos, Estado)
-from lepton_supress.ui import estilo, inicio_windows, renombrar
+from lepton_supress import actualizaciones
+from lepton_supress.ui import actualizar, estilo, inicio_windows, renombrar
 from lepton_supress.ui.ayuda import DialogoAyuda, PanelConexion
 from lepton_supress.ui.calibracion import SEGUNDOS, AsistenteCalibracion
 from lepton_supress.ui.icono import crear_icono, dibujar
@@ -181,6 +191,12 @@ TIP_TERCEROS = ("Es un dispositivo virtual de otro programa (por ejemplo Krisp "
                 "o NVIDIA Broadcast). No se recomienda: elegí tu micrófono real, "
                 "Lepton Supress ya se encarga de limpiarlo.")
 
+# Actualizaciones: cuándo se revisa (segundos).
+DEMORA_PRIMERA_REVISION = 60.0     # después de abrir (con --bandeja, después de la espera inicial)
+INTERVALO_REVISION = 24 * 3600.0   # después, una vez por día
+REINTENTO_REVISION = 3600.0        # si la revisión automática falló (sin internet, etc.)
+TIC_ACTUALIZACIONES = 3600.0       # cada cuánto se mira si ya toca revisar o volver a avisar
+
 AVISO_BANDEJA_TITULO = "Lepton Supress sigue abierto"
 AVISO_BANDEJA_TEXTO = ("Cerraste la ventana, pero Lepton Supress sigue "
                        "funcionando junto al reloj. Para abrirlo o salir, "
@@ -244,8 +260,14 @@ class VentanaPrincipal(QWidget):
                  demostracion: bool = False, arranque_bandeja: bool = False,
                  segundos_espera_inicio: float = SEGUNDOS_ESPERA_INICIO,
                  pausa_reintento: float = PAUSA_REINTENTO,
-                 intervalo_buscar_microfono: float = INTERVALO_BUSCAR_MICROFONO):
+                 intervalo_buscar_microfono: float = INTERVALO_BUSCAR_MICROFONO,
+                 reloj=time.monotonic, actualizador=None,
+                 demora_actualizaciones: Optional[float] = None,
+                 tic_actualizaciones: float = TIC_ACTUALIZACIONES,
+                 reloj_actualizaciones=time.time):
         super().__init__()
+        # Reloj de la espera del arranque con Windows (las pruebas le pasan uno falso).
+        self._reloj = reloj
         # Demostración (--simulado): cartel permanente y título distinto, para
         # que nadie la confunda con la app real.
         self.demostracion = demostracion
@@ -275,7 +297,7 @@ class VentanaPrincipal(QWidget):
 
         # Arranque con Windows (--bandeja): espera silenciosa a que aparezca el sonido.
         self.arranque_bandeja = arranque_bandeja
-        self._espera_hasta = (time.monotonic() + segundos_espera_inicio) if arranque_bandeja else 0.0
+        self._espera_hasta = (self._reloj() + segundos_espera_inicio) if arranque_bandeja else 0.0
         self._pausa_reintento = pausa_reintento
         self.buscando = False            # esperando en silencio (solo con arranque_bandeja)
         self._reintento_de: Optional[str] = None
@@ -298,6 +320,22 @@ class VentanaPrincipal(QWidget):
         self.renombrador = renombrar.Renombrador(self)
         self.renombrador.terminado.connect(self._renombrado)
         self._renombrar_listo = False
+
+        # Actualizaciones (ver el comentario del principio).
+        self.actualizador = actualizador
+        self._reloj_actualizaciones = reloj_actualizaciones
+        self.disponible: Optional[actualizaciones.Nueva] = None   # versión nueva encontrada
+        self.dialogo_actualizacion: Optional[actualizar.DialogoActualizacion] = None
+        self._proxima_revision = 0.0          # (reloj_actualizaciones) cuándo toca revisar
+        self._revision_habilitada = False     # pasó la demora inicial
+        self.revisor = actualizar.Revisor(self)
+        self.revisor.terminado.connect(self._revision_terminada)
+        self._temporizador_primera_revision = QTimer(self)
+        self._temporizador_primera_revision.setSingleShot(True)
+        self._temporizador_primera_revision.timeout.connect(self._habilitar_revision)
+        self._tic_actualizaciones = QTimer(self)
+        self._tic_actualizaciones.setInterval(int(tic_actualizaciones * 1000))
+        self._tic_actualizaciones.timeout.connect(self._tic_revision)
 
         app = QGuiApplication.instance()
         if app is not None:
@@ -329,6 +367,7 @@ class VentanaPrincipal(QWidget):
             self.bandeja.pedir_actualizar.connect(self.actualizar_dispositivos)
             self.bandeja.pedir_modo.connect(self.elegir_modo)
             self.bandeja.pedir_salir.connect(self.salir)
+            self.bandeja.pedir_nueva_version.connect(self.abrir_actualizacion)
             self.bandeja.poner_modo(self.cfg.modo)
             self._bandeja_microfonos()
             self.bandeja.mostrar()
@@ -336,6 +375,13 @@ class VentanaPrincipal(QWidget):
         self._refrescar_inicio()
         self._actualizar_situacion()
         self._ajustar_alto()
+
+        # Revisión automática de actualizaciones (nunca en la demostración).
+        if self.actualizador is not None and not self.demostracion:
+            if demora_actualizaciones is None:
+                demora_actualizaciones = DEMORA_PRIMERA_REVISION + (
+                    segundos_espera_inicio if arranque_bandeja else 0.0)
+            self._temporizador_primera_revision.start(int(max(0.0, demora_actualizaciones) * 1000))
 
     # ==================================================================
     # Armado de la ventana
@@ -498,6 +544,9 @@ class VentanaPrincipal(QWidget):
         self.aviso_renombrar.accion.connect(self._renombrar_tocado)
         self.aviso_renombrar.accion_secundaria.connect(self._renombrar_ahora_no)
         capa.addWidget(self.aviso_renombrar)
+        self.aviso_actualizacion = Aviso("info")       # hay una versión nueva
+        self.aviso_actualizacion.accion.connect(self.abrir_actualizacion)
+        capa.addWidget(self.aviso_actualizacion)
 
         self.panel_conexion = PanelConexion(falta_cable=True)
         self.panel_conexion.setVisible(False)
@@ -600,6 +649,9 @@ class VentanaPrincipal(QWidget):
         self.nota_inicio = self._sangria(QLabel())
         self.nota_inicio.setVisible(False)
         t.capa.addWidget(self.nota_inicio)
+        self.check_actualizaciones = QCheckBox(actualizar.CASILLA)
+        self.check_actualizaciones.toggled.connect(self._avisar_actualizaciones_cambiado)
+        t.capa.addWidget(self.check_actualizaciones)
 
         self.boton_avanzadas = QToolButton()
         self.boton_avanzadas.setObjectName("plegable")
@@ -657,7 +709,7 @@ class VentanaPrincipal(QWidget):
     def _cargar_controles(self) -> None:
         """Pone los controles según la configuración (sin disparar cambios)."""
         for w in (self.radio_ruido, self.radio_voces, self.sensibilidad,
-                  self.check_al_abrir, self.combo_motor):
+                  self.check_al_abrir, self.combo_motor, self.check_actualizaciones):
             w.blockSignals(True)
         self.radio_voces.setChecked(self.cfg.modo == MODO_RUIDO_Y_VOCES)
         self.radio_ruido.setChecked(self.cfg.modo != MODO_RUIDO_Y_VOCES)
@@ -665,8 +717,9 @@ class VentanaPrincipal(QWidget):
         self.check_al_abrir.setChecked(bool(self.cfg.activar_al_abrir))
         self.interruptor.setChecked(self.encendido)
         self.combo_motor.setCurrentIndex(max(0, self.combo_motor.findData(self.cfg.motor)))
+        self.check_actualizaciones.setChecked(bool(self.cfg.avisar_actualizaciones))
         for w in (self.radio_ruido, self.radio_voces, self.sensibilidad,
-                  self.check_al_abrir, self.combo_motor):
+                  self.check_al_abrir, self.combo_motor, self.check_actualizaciones):
             w.blockSignals(False)
         self._llenar_micros()
         self._llenar_salidas()
@@ -1113,8 +1166,10 @@ class VentanaPrincipal(QWidget):
     def abrir_ayuda(self) -> DialogoAyuda:
         falta = self.dispositivos is not None and not self.dispositivos.hay_cable_virtual
         if self.dialogo_ayuda is None:
-            self.dialogo_ayuda = DialogoAyuda(self, falta_cable=falta)
+            self.dialogo_ayuda = DialogoAyuda(self, falta_cable=falta,
+                                              buscar=self.actualizador is not None)
             self.dialogo_ayuda.panel.probar_escuchandome.connect(self.abrir_probar)
+            self.dialogo_ayuda.buscar_actualizaciones.connect(self.buscar_actualizaciones)
         self.dialogo_ayuda.panel.poner_microfono_virtual(
             getattr(self.dispositivos, "nombre_microfono_virtual", None))
         self.dialogo_ayuda.panel.poner_falta_cable(falta, self.modo_prueba)
@@ -1250,7 +1305,7 @@ class VentanaPrincipal(QWidget):
     # Arranque con Windows: espera silenciosa
     # ------------------------------------------------------------------
     def _en_espera_inicio(self) -> bool:
-        return time.monotonic() < self._espera_hasta
+        return self._reloj() < self._espera_hasta
 
     def _microfonos_reales(self) -> list:
         if self.dispositivos is None:
@@ -1260,7 +1315,7 @@ class VentanaPrincipal(QWidget):
     def _programar_reintento(self, que: str) -> None:
         self.buscando = True
         self._reintento_de = que
-        restante = self._espera_hasta - time.monotonic()
+        restante = self._espera_hasta - self._reloj()
         segundos = max(0.05, min(self._pausa_reintento, restante + 0.05))
         self._temporizador_reintento.start(int(segundos * 1000))
 
@@ -1419,8 +1474,9 @@ class VentanaPrincipal(QWidget):
         if nombre is None:
             pred = next((m for m in lista if m.predeterminado), None)
             return (pred.nombre_corto or pred.nombre) if pred else None
+        encontrado = contrato.buscar_nombre([m.nombre for m in lista], nombre)   # misma regla que el servicio
         for m in lista:
-            if m.nombre == nombre:
+            if m.nombre == encontrado:
                 return m.nombre_corto or m.nombre
         return nombre
 
@@ -1450,9 +1506,14 @@ class VentanaPrincipal(QWidget):
                 combo.setItemData(i, QBrush(QColor(estilo.TEXTO_SUAVE)), Qt.ForegroundRole)
             combo.setItemData(i, tip, Qt.ToolTipRole)
             nombres.add(disp.nombre)
-        if elegido and elegido not in nombres:
+        # El elegido se busca con la misma regla que el servicio (contrato.buscar_nombre):
+        # si Windows le cambió el número al USB ("3- Jabra" -> "4- Jabra"), se marca el que
+        # se encontró. La elección guardada no se cambia (solo si la persona elige otro).
+        encontrado = contrato.buscar_nombre(list(nombres), elegido) if elegido else None
+        if elegido and encontrado is None:
             combo.addItem(f"{elegido} (no conectado)", elegido)
-        indice = combo.findData(elegido) if elegido else 0
+            encontrado = elegido
+        indice = combo.findData(encontrado) if encontrado else 0
         combo.setCurrentIndex(max(0, indice))
         combo.blockSignals(False)
 
@@ -1518,6 +1579,133 @@ class VentanaPrincipal(QWidget):
     def _marcar_aviso_bandeja(self) -> None:
         self._guardar_ventana_json(aviso_bandeja_mostrado=True)
 
+    # ==================================================================
+    # Actualizaciones
+    # ==================================================================
+    def _ahora(self) -> float:
+        return float(self._reloj_actualizaciones())
+
+    def _habilitar_revision(self) -> None:
+        """Pasó la demora inicial: desde ahora se revisa (y cada hora se mira si toca)."""
+        if self._saliendo:
+            return
+        self._revision_habilitada = True
+        self._tic_actualizaciones.start()
+        self._tic_revision()
+
+    def _tic_revision(self) -> None:
+        if self._saliendo or self.actualizador is None:
+            return
+        if (self.cfg.avisar_actualizaciones and self._revision_habilitada
+                and self._ahora() >= self._proxima_revision and not self.revisor.ocupado):
+            self.revisor.revisar(self.actualizador, manual=False)
+        self._poner_avisos_actualizacion()
+
+    def buscar_actualizaciones(self) -> None:
+        """Botón "Buscar actualizaciones" de la Ayuda: contesta siempre."""
+        if self._saliendo or self.actualizador is None:
+            return
+        if self.dialogo_ayuda is not None:
+            self.dialogo_ayuda.poner_busqueda(actualizar.BUSCANDO, buscando=True)
+        self.revisor.revisar(self.actualizador, manual=True)
+
+    def _revision_terminada(self, resultado) -> None:
+        manual = self.revisor.tomar_manual()
+        if self._saliendo:
+            return
+        ahora = self._ahora()
+        if resultado.estado == actualizaciones.ERROR:
+            # Automática: silencio total, se reintenta en una hora.
+            self._proxima_revision = ahora + REINTENTO_REVISION
+            if manual and self.dialogo_ayuda is not None:
+                self.dialogo_ayuda.poner_busqueda(actualizar.NO_PUDE)
+            return
+        self._proxima_revision = ahora + INTERVALO_REVISION
+        self.disponible = resultado.nueva if resultado.estado == actualizaciones.NUEVA else None
+        self._poner_avisos_actualizacion()
+        if manual:
+            if self.disponible is not None:
+                if self.dialogo_ayuda is not None:
+                    self.dialogo_ayuda.poner_busqueda(
+                        actualizar.HAY_NUEVA.format(version=self.disponible.version))
+                self.abrir_actualizacion()     # el manual la ofrece siempre
+            elif self.dialogo_ayuda is not None:
+                self.dialogo_ayuda.poner_busqueda(
+                    actualizar.YA_ESTA.format(version=self.actualizador.instalada))
+
+    def _poner_avisos_actualizacion(self) -> None:
+        """Cartel en la ventana, ítem de la bandeja y globo, según las reglas de
+        actualizaciones.mostrar_* (casilla, "Más tarde" y "No avisarme de esta versión")."""
+        nueva = self.disponible
+        estado = self._leer_ventana_json() if nueva is not None else {}
+        activado = bool(self.cfg.avisar_actualizaciones)
+        ahora = self._ahora()
+        version = nueva.version if nueva is not None else ""
+        cartel = nueva is not None and actualizaciones.mostrar_cartel(estado, version, activado, ahora)
+        if cartel:
+            titulo = actualizar.CARTEL_TITULO.format(version=version)
+            if self.aviso_actualizacion.isHidden() or self.aviso_actualizacion.titulo.text() != titulo:
+                self.aviso_actualizacion.mostrar(titulo, actualizar.CARTEL_TEXTO, actualizar.CARTEL_BOTON)
+                self._ajustar_luego()
+        elif not self.aviso_actualizacion.isHidden():
+            self.aviso_actualizacion.ocultar()
+            self._ajustar_luego()
+        if self.bandeja is None:
+            return
+        en_bandeja = nueva is not None and actualizaciones.mostrar_en_bandeja(estado, version, activado)
+        self.bandeja.poner_nueva_version(actualizar.BANDEJA_ITEM.format(version=version)
+                                         if en_bandeja else None)
+        # Globo: solo con la ventana escondida (si está a la vista, ya se ve el cartel).
+        if (nueva is not None and not self.isVisible()
+                and actualizaciones.mostrar_globo(estado, version, activado, ahora)):
+            self._guardar_ventana_json(**{actualizaciones.CLAVE_GLOBO: {"version": version, "cuando": ahora}})
+            self.bandeja.mensaje_actualizacion(actualizar.GLOBO_TITULO,
+                                               actualizar.GLOBO_TEXTO.format(version=version))
+
+    def abrir_actualizacion(self) -> Optional[actualizar.DialogoActualizacion]:
+        """Abre el diálogo "Hay una versión nueva" (desde el cartel, la bandeja,
+        el globo o "Buscar actualizaciones")."""
+        if self._saliendo or self.disponible is None or self.actualizador is None:
+            return None
+        self.mostrar_ventana()
+        if self.dialogo_actualizacion is not None:
+            self.dialogo_actualizacion.raise_()
+            self.dialogo_actualizacion.activateWindow()
+            return self.dialogo_actualizacion
+        d = actualizar.DialogoActualizacion(self.disponible, self.actualizador,
+                                            self.actualizador.puede_actualizar(), self)
+        d.mas_tarde.connect(self._actualizacion_mas_tarde)
+        d.no_avisar.connect(self._actualizacion_no_avisar)
+        d.finished.connect(self._actualizacion_cerrada)
+        self.dialogo_actualizacion = d
+        d.open()
+        return d
+
+    def _actualizacion_mas_tarde(self) -> None:
+        if self.disponible is not None:
+            self._guardar_ventana_json(**{actualizaciones.CLAVE_MAS_TARDE: {
+                "version": self.disponible.version,
+                "hasta": self._ahora() + actualizaciones.UN_DIA_S}})
+        self._poner_avisos_actualizacion()
+
+    def _actualizacion_no_avisar(self) -> None:
+        if self.disponible is not None:
+            self._guardar_ventana_json(**{actualizaciones.CLAVE_OMITIDA: self.disponible.version})
+        self._poner_avisos_actualizacion()
+
+    def _actualizacion_cerrada(self, _r: int) -> None:
+        if self.dialogo_actualizacion is not None:
+            self.dialogo_actualizacion.deleteLater()
+        self.dialogo_actualizacion = None
+
+    def _avisar_actualizaciones_cambiado(self, valor: bool) -> None:
+        self.cfg.avisar_actualizaciones = bool(valor)
+        self._guardar()
+        if valor:
+            self._tic_revision()          # si ya pasó la demora inicial, revisa ahora
+        else:
+            self._poner_avisos_actualizacion()
+
     def closeEvent(self, evento) -> None:
         if self._saliendo or self.bandeja is None:
             evento.accept()
@@ -1539,6 +1727,10 @@ class VentanaPrincipal(QWidget):
         self._temporizador_sens.stop()
         self._temporizador_reintento.stop()
         self._temporizador_volver.stop()
+        self._temporizador_primera_revision.stop()
+        self._tic_actualizaciones.stop()
+        if self.dialogo_actualizacion is not None:
+            self.dialogo_actualizacion.reject()      # si estaba bajando, se cancela
         if self.asistente is not None:
             self.asistente.grabando = False
             self.asistente.done(0)

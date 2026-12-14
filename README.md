@@ -18,6 +18,7 @@ La voz limpia les llega a los otros programas a través del micrófono virtual *
 | `lepton_supress\` | El código del programa. Adentro está también el modelo de DeepFilterNet3 (`motores\modelos\`, unos 8 MB): sin él no anda el motor "calidad". El archivo `motores\modelos\ORIGEN.txt` dice de dónde salió y su licencia. |
 | `pruebas\` | Pruebas automáticas (`audio\`, `motores\`, `ui\`) y las capturas de pantalla (`ui\capturas\`) que usa la guía. |
 | `empaquetado\` | Todo lo que arma el instalador: `armar.py`, las dos pruebas del instalador, el código del instalador `.exe` y del ayudante (`instalador_exe\`), los scripts de instalación (`instalacion\`) y el LEEME. En `terceros\` va el paquete oficial de VB-CABLE, que no está en el repositorio (ver abajo). |
+| `NOVEDADES.txt` y `actualizacion.json` (en la raíz) | Lo que trae cada versión (se escribe a mano) y el archivo que lee la app para avisar de versiones nuevas (lo arma `empaquetado\publicar.py`). |
 | `guia\` | La guía para los usuarios: `guia.html` (el texto), `armar_guia.py` (la convierte en PDF) y el PDF ya armado. |
 | `recursos\` | Íconos y logo que usa el programa. |
 | `recursos_marca\` | Logo original de Lepton Sistemas. |
@@ -31,7 +32,7 @@ La voz limpia les llega a los otros programas a través del micrófono virtual *
 | `.venv\` | El entorno de Python con todos los paquetes (unos 2 GB). Se recrea con `requirements.txt`. |
 | `.uv_python\` | El Python 3.11 "standalone" que bajó `uv`. Se vuelve a bajar. |
 | `distribucion\` | Lo que fabrica `armar.py` (más de 1 GB). Se regenera cada vez que se arma. |
-| `Lepton Supress - Para repartir\` | La carpeta de entrega (instalador de unos 223 MB + guía). GitHub no acepta archivos de más de 100 MB, y además el instalador lleva VB-CABLE adentro: se reparte solo dentro de la oficina. |
+| `Lepton Supress - Para repartir\` | La carpeta de entrega (instalador completo de unos 223 MB + guía). El instalador completo lleva VB-CABLE adentro: se reparte solo dentro de la oficina. (El de actualización, sin VB-CABLE, va adjunto a los Releases de GitHub: ver "Cómo sacar una versión nueva".) |
 | `empaquetado\terceros\VBCABLE_Driver_Pack46.zip` | El paquete de VB-CABLE es de VB-Audio y no se reparte desde acá. Se baja de su página oficial (ver "Preparar una PC"). |
 | `__pycache__\`, `*.pyc`, `.pytest_cache\` | Archivos temporales que Python crea solo. |
 
@@ -87,78 +88,141 @@ Desde la carpeta del proyecto:
   se saltean solas. Solo corren si antes se pone `$env:LEPTON_REALES = "1"`.
 - Las pruebas de la ventana usan una clave de registro de prueba
   (`HKCU\Software\LeptonSupress_pruebas\...`) y la borran al terminar. No tocan el inicio automático real.
+- Ninguna prueba sale a internet: las de actualizaciones usan una red falsa o un servidor dentro de la
+  misma PC (127.0.0.1), y `pruebas\ui\conftest.py` frena cualquier otra conexión.
 
 
 ## Cómo sacar una versión nueva
 
+Desde la versión 1.1.0, Lepton Supress **avisa sola** cuando hay una versión nueva y se actualiza
+con un clic. Para eso, cada versión se publica así: un **instalador de actualización** (sin VB-CABLE)
+adjunto a un "Release" de GitHub, y el archivo **`actualizacion.json`** (en la raíz del repositorio)
+que dice cuál es la última versión, qué trae y dónde bajarla. La app lee ese archivo de
+`https://raw.githubusercontent.com/Lucas-Seyahian/Lepton-Supress/main/actualizacion.json`.
+
+Hay **dos instaladores** y no se mezclan:
+
+| Instalador | Para qué | ¿Se publica en GitHub? |
+|---|---|---|
+| `distribucion\Instalar Lepton Supress.exe` (completo, con VB-CABLE) | Instalar por primera vez en una PC. | **No.** Lleva VB-CABLE adentro: se reparte solo dentro de la oficina. |
+| `distribucion\LeptonSupress-Actualizacion-N.N.N.exe` (sin VB-CABLE) | Lo baja la app sola para actualizarse. | **Sí**, como adjunto del Release `vN.N.N`. |
+
 Todos los comandos se corren en PowerShell, parado en la carpeta del proyecto.
 
-1. **Hacer el cambio** en el código (o en la guía, o en el instalador).
+1. **Escribir las novedades** en `NOVEDADES.txt` (en la raíz del proyecto): una sección con el número
+   nuevo entre corchetes, por ejemplo `[1.2.0]`, y abajo una línea por novedad que empiece con `- `.
+   Frases cortas y sin palabras técnicas: es lo que la gente lee en el aviso "Qué trae".
+   (Las instrucciones están al principio del mismo archivo.)
 
 2. **Subir el número de versión** en `lepton_supress\version.py` (es el único lugar donde está escrito;
-   de ahí lo toman la app, el Diagnóstico, el instalador y `armar.py`). Se hace ANTES de armar.
+   de ahí lo toman la app, el Diagnóstico, los instaladores, `armar.py` y `publicar.py`).
    Son tres números, por ejemplo `1.2.3`: el tercero se sube cuando solo se arreglan cosas (1.0.0 → 1.0.1),
    el segundo cuando hay funciones nuevas (1.0.1 → 1.1.0) y el primero cuando hay cambios grandes (1.1.0 → 2.0.0).
+   Tiene que ser **mayor** que la última publicada: la app nunca ofrece volver a una versión anterior.
 
 3. **Correr las pruebas** (ver la sección anterior). Tienen que pasar todas.
+   Si cambiaron pantallas o algo que la guía describe, regenerar la guía ANTES de armar
+   (`armar.py` mete el PDF de la guía adentro de los instaladores):
+   ```powershell
+   .venv\Scripts\python.exe pruebas\ui\generar_capturas.py 1
+   .venv\Scripts\python.exe pruebas\ui\generar_capturas.py 1.5
+   .venv\Scripts\python.exe guia\armar_guia.py
+   ```
+   (el texto está en `guia\guia.html`; el PDF queda en `guia\Guía de Lepton Supress.pdf`).
 
-4. **Regenerar la guía, si cambió algo que la guía describe.**
-   Se hace ANTES de armar, porque `armar.py` mete el PDF de la guía adentro del instalador.
-   - Si cambiaron pantallas, primero se regeneran las capturas. La guía usa capturas al 100 % y al 150 %,
-     así que se corre dos veces:
-     ```powershell
-     .venv\Scripts\python.exe pruebas\ui\generar_capturas.py 1
-     .venv\Scripts\python.exe pruebas\ui\generar_capturas.py 1.5
-     ```
-   - Si hace falta, se corrige el texto en `guia\guia.html`.
-   - Después se arma el PDF:
-     ```powershell
-     .venv\Scripts\python.exe guia\armar_guia.py
-     ```
-     Queda en `guia\Guía de Lepton Supress.pdf`.
-
-5. **Armar el instalador:**
+4. **Armar los dos instaladores**, en este orden:
    ```powershell
    .venv\Scripts\python.exe empaquetado\armar.py
-   ```
-   Siempre toma el código actual. Deja el instalador en `distribucion\Instalar Lepton Supress.exe`.
-   Si algo no está bien (falta la guía, el paquete de VB-CABLE no es el esperado, quedó un texto
-   sin completar, etc.) se frena y lo dice.
-
-6. **Correr las dos pruebas del instalador:**
-   ```powershell
    .venv\Scripts\python.exe empaquetado\probar_distribucion.py
+   .venv\Scripts\python.exe empaquetado\armar.py --actualizacion
    .venv\Scripts\python.exe empaquetado\probar_instalador_exe.py
    ```
-   Instalan en una carpeta temporal, prueban instalar, actualizar y desinstalar, y borran todo al final.
-   Al terminar muestran cuántas cosas dieron bien y cuántas mal: tiene que dar 0 mal.
+   - El primero deja el completo en `distribucion\Instalar Lepton Supress.exe`.
+   - `probar_distribucion.py` prueba la carpeta que dejó el primero (por eso va antes del segundo armado).
+   - El tercero deja el de actualización en `distribucion\LeptonSupress-Actualizacion-N.N.N.exe`
+     (uno no pisa al otro).
+   - `probar_instalador_exe.py` prueba el completo y, además, la actualización de punta a punta con un
+     servidor dentro de la misma PC (sin internet).
+   Las pruebas instalan en una carpeta temporal y borran todo al final. Tienen que dar 0 mal.
    **Ver el aviso de abajo antes de correrlas.**
+   Si algo no está bien (falta la guía, el paquete de VB-CABLE no es el esperado, quedó un texto
+   sin completar, etc.) `armar.py` se frena y lo dice.
 
-7. **Copiar a la carpeta de entrega** (`Lepton Supress - Para repartir\`):
-   - `distribucion\Instalar Lepton Supress.exe`
-   - `guia\Guía de Lepton Supress.pdf`
+5. **Preparar `actualizacion.json`:**
+   ```powershell
+   .venv\Scripts\python.exe empaquetado\publicar.py
+   ```
+   Toma el instalador de actualización y las novedades, y agrega la versión nueva en `actualizacion.json`
+   (número, fecha, novedades, dirección de descarga, tamaño y huella SHA-256). Lo valida con las mismas
+   reglas que usa la app. **No sube nada a internet**: al final muestra los dos pasos que siguen.
 
-8. **Guardar el cambio en git, marcar la versión y subirlo:**
+6. **Crear el Release en GitHub** (en la página del repositorio: *Releases* → *Draft a new release*):
+   - etiqueta: `vN.N.N` (la misma versión, con una `v` adelante; por ejemplo `v1.1.0`);
+   - adjuntar el archivo `distribucion\LeptonSupress-Actualizacion-N.N.N.exe`, **con ese nombre exacto**
+     (la dirección que escribió `publicar.py` lo busca así);
+   - en la descripción se pueden pegar las mismas novedades;
+   - publicarlo. **El instalador completo NO se adjunta.**
+
+7. **Recién después, subir el código y `actualizacion.json`:**
    ```powershell
    git add -A
-   git commit -m "Qué se cambió, en pocas palabras"
-   git tag v1.0.0
+   git commit -m "Versión N.N.N: qué se cambió, en pocas palabras"
+   git tag vN.N.N
    git push
-   git push origin v1.0.0
+   git push origin vN.N.N
    ```
-   `git tag` le pone al commit una etiqueta con el número de versión (el mismo de `lepton_supress\version.py`,
-   con una `v` adelante): así después se puede saber qué código tenía cada versión repartida.
+   Desde que `actualizacion.json` está en GitHub, las apps instaladas ven la versión nueva (revisan un rato
+   después de abrirse y una vez por día). Si se subiera antes del Release, la app avisaría de una versión que
+   todavía no se puede bajar (no se rompe nada: dice que no pudo bajarla, pero confunde).
+   (Si el Release se creó desde la página, puede que la etiqueta ya exista: en ese caso no hace falta `git tag`.)
 
-9. **Repartir el instalador dentro de la oficina** (por Slack o una carpeta compartida),
-   junto con la guía. Como este repositorio es público, el instalador NO se publica acá
-   como "Release": lleva VB-CABLE adentro, y eso no se puede repartir públicamente.
+8. **Copiar a la carpeta de entrega** (`Lepton Supress - Para repartir\`), para las PCs nuevas:
+   - `distribucion\Instalar Lepton Supress.exe`
+   - `guia\Guía de Lepton Supress.pdf`
    Conviene guardar una copia de cada instalador repartido, con la fecha en el nombre de la carpeta.
 
-10. **Los usuarios ejecutan el instalador nuevo encima del viejo.**
-   El instalador se da cuenta de que ya estaba instalado y lo actualiza:
-   cierra Lepton Supress si está abierta, reemplaza los archivos del programa
-   y respeta lo que cada uno eligió sobre el inicio automático.
-   No hace falta desinstalar antes.
+**Qué ve la gente:** un aviso en la ventana, en el menú del ícono junto al reloj y un globo; el aviso muestra
+qué trae la versión nueva y tres botones: "Actualizar ahora", "Más tarde" y "No avisarme de esta versión".
+Al tocar "Actualizar ahora", la app baja el instalador de actualización, controla que llegó entero y sin
+cambios (tamaño y SHA-256), y lo abre: cierra Lepton Supress, instala encima conservando la configuración
+(no toca VB-CABLE ni el nombre del micrófono virtual), la vuelve a abrir y avisa "Lepton Supress se actualizó
+a la versión N.N.N.". Sin permisos de administrador. Una copia que no se instaló con el instalador avisa
+igual, pero no se puede actualizar sola.
+
+Los usuarios con una versión anterior a la 1.1.0 no reciben avisos: a ellos hay que pasarles el
+instalador completo (se ejecuta encima del viejo; no hace falta desinstalar).
+
+### Formato de `actualizacion.json`
+
+Lo escribe `publicar.py`; no hace falta tocarlo a mano. Es así (la versión más nueva primero):
+
+```json
+{
+  "formato": 1,
+  "versiones": [
+    {
+      "version": "1.1.0",
+      "fecha": "2026-12-14",
+      "novedades": ["Frase simple.", "Otra frase simple."],
+      "url": "https://github.com/Lucas-Seyahian/Lepton-Supress/releases/download/v1.1.0/LeptonSupress-Actualizacion-1.1.0.exe",
+      "tamano": 234567890,
+      "sha256": "64 letras y números (0-9, a-f)"
+    }
+  ]
+}
+```
+
+- `formato`: siempre `1`.
+- `version`: tres números (`N.N.N`). `fecha`: año-mes-día.
+- `novedades`: de 1 a 30 frases, de hasta 300 letras cada una, en una sola línea.
+- `url`: tiene que empezar con `https://github.com/Lucas-Seyahian/Lepton-Supress/releases/download/v<versión>/`
+  y terminar en `.exe`. Cualquier otra dirección se rechaza.
+- `tamano` (en bytes, entre 1 MB y 600 MB) y `sha256`: los del archivo exacto adjunto al Release. Si lo que
+  baja la app no coincide, lo borra y no lo abre.
+- Se dejan también las versiones anteriores: a quien se salteó versiones se le muestran juntas las novedades
+  de todas las que le faltan.
+- Si el archivo tiene cualquier cosa rara (falta un dato, está mal escrito, una dirección de otro sitio),
+  la app lo ignora entero y no avisa nada.
 
 
 ## Avisos importantes

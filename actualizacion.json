@@ -1,0 +1,18 @@
+{
+  "formato": 1,
+  "versiones": [
+    {
+      "version": "1.1.0",
+      "fecha": "2026-12-14",
+      "novedades": [
+        "Ahora Lepton Supress te avisa cuando hay una versión nueva y te muestra qué trae. Podés actualizarla con un solo clic, dejarla para más tarde o no actualizarla.",
+        "Tu configuración se mantiene al actualizar.",
+        "Arreglamos que, al prender la computadora, a veces no quedaba elegido tu micrófono.",
+        "Si Windows le cambia el número a tu micrófono USB (por ejemplo, de \"3- Jabra\" a \"4- Jabra\"), la app lo sigue reconociendo y ya no lo muestra como \"no conectado\"."
+      ],
+      "url": "https://github.com/Lucas-Seyahian/Lepton-Supress/releases/download/v1.1.0/LeptonSupress-Actualizacion-1.1.0.exe",
+      "tamano": 233789767,
+      "sha256": "91d40f1a4cb0e3607996ffb1f5cceddfa336d58f4557878a06cc5ee4165fef03"
+    }
+  ]
+}

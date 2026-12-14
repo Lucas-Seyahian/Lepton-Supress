@@ -151,6 +151,7 @@ def main(argv=None) -> int:
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QSystemTrayIcon
 
+    from lepton_supress.actualizaciones import Actualizador
     from lepton_supress.ui.ventana import VentanaPrincipal
 
     hay_bandeja = QSystemTrayIcon.isSystemTrayAvailable()
@@ -160,7 +161,9 @@ def main(argv=None) -> int:
                                ruta_config=ruta_config_para(args.simulado),
                                usar_bandeja=hay_bandeja,
                                demostracion=args.simulado,
-                               arranque_bandeja=solo_bandeja)
+                               arranque_bandeja=solo_bandeja,
+                               # Avisos de versión nueva (en la demostración no revisa sola).
+                               actualizador=Actualizador.para_la_app())
     instancia.pedido_mostrar.connect(ventana.mostrar_ventana)
     # "salir" desde afuera (instalador): igual que "Salir" de la bandeja. Se
     # encola para contestar primero el "ok" y salir después.

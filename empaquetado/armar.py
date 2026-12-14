@@ -6,10 +6,15 @@ Uso (desde C:\\CoWork\\LeptonSupress):
     .venv\\Scripts\\python.exe empaquetado\\armar.py               carpeta + .zip + instalador .exe
     .venv\\Scripts\\python.exe empaquetado\\armar.py --sin-zip     solo la carpeta
     .venv\\Scripts\\python.exe empaquetado\\armar.py --sin-vbcable sin el paquete de VB-CABLE adentro
+    .venv\\Scripts\\python.exe empaquetado\\armar.py --actualizacion
+                                       instalador de ACTUALIZACIÓN (sin VB-CABLE): el que se publica
+                                       en GitHub y baja la app sola (ver publicar.py)
 
 Resultado:
 
     distribucion\\Instalar Lepton Supress.exe   <- instalador de un solo archivo (lleva el .zip adentro)
+    distribucion\\LeptonSupress-Actualizacion-N.N.N.exe   <- (con --actualizacion) el mismo programa
+                                             sin VB-CABLE; no pisa al completo y viceversa
     distribucion\\LeptonSupress\\
         Instalar Lepton Supress.cmd             <- alternativa al .exe (carpeta descomprimida)
         Desinstalar Lepton Supress.cmd
@@ -69,9 +74,11 @@ APP = PROG / "app"
 #   - pyrnnoise: solo su rnnoise.dll + __init__ (la app no importa pyrnnoise: busca la DLL).
 #   - sympy/mpmath (los carga torch), tqdm (lo carga torchaudio/df), loguru+colorama+
 #     win32_setctime (registro de df), appdirs/packaging (df), typing_extensions.
-# NO se copian: pytest, matplotlib, av, audiolab, PIL, fontTools, pygments, soxr, requests
-# (y urllib3/idna/certifi/charset_normalizer), networkx, jinja2, fsspec, filelock,
-# smart_open, wrapt, click, humanize, setuptools/pip, y los módulos extra de PySide6.
+#   - requests + urllib3/idna/certifi/charset_normalizer: buscar y bajar actualizaciones
+#     (lepton_supress\actualizaciones.py; certifi trae los certificados para HTTPS).
+# NO se copian: pytest, matplotlib, av, audiolab, PIL, fontTools, pygments, soxr,
+# networkx, jinja2, fsspec, filelock, smart_open, wrapt, click, humanize, setuptools/pip,
+# y los módulos extra de PySide6.
 # --------------------------------------------------------------------------------------------
 DISTRIBUCIONES = [
     "numpy", "scipy", "torch", "torchaudio", "deepfilternet", "DeepFilterLib",
@@ -79,6 +86,7 @@ DISTRIBUCIONES = [
     "PySide6_Essentials", "shiboken6",
     "loguru", "colorama", "win32_setctime", "appdirs", "packaging", "typing_extensions",
     "sympy", "mpmath", "tqdm",
+    "requests", "urllib3", "idna", "certifi", "charset_normalizer",
 ]
 # Distribuciones de las que se copia solo una parte.
 PARCIALES = {
@@ -131,6 +139,12 @@ ICONO = RAIZ / "recursos" / "icono.ico"
 VBCABLE_SETUP = "VBCABLE_Setup_x64.exe"
 CSC = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "Microsoft.NET" / "Framework64" / "v4.0.30319" / "csc.exe"
 EXE_INSTALADOR = DIST_RAIZ / "Instalar Lepton Supress.exe"
+# El de actualización: nombre sin espacios ni acentos (va como adjunto de un Release de GitHub).
+PREFIJO_EXE_ACTUALIZACION = "LeptonSupress-Actualizacion-"
+
+
+def exe_actualizacion(version: str) -> Path:
+    return DIST_RAIZ / f"{PREFIJO_EXE_ACTUALIZACION}{version}.exe"
 VERSION_PY = RAIZ / "lepton_supress" / "version.py"
 
 RUNTIME_VC = ["msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "msvcp140_codecvt_ids.dll",
@@ -482,10 +496,10 @@ def copiar_vbcable(sin_vbcable: bool) -> str:
     return f"incluido, SHA-256 {h}"
 
 
-def hacer_exe(zip_: Path, version: str):
+def hacer_exe(zip_: Path, version: str, salida: Path = EXE_INSTALADOR):
     """Instalador de un solo archivo: programa C# (compilado con el csc.exe de .NET Framework 4
     que trae Windows) + el .zip pegado al final + largo + marca "LEPTONZ1"."""
-    log(f"11) Instalador .exe de un solo archivo (versión {version})")
+    log(f"11) Instalador .exe de un solo archivo (versión {version}): {salida.name}")
     fuente = AQUI / "instalador_exe"
     tmp = Path(os.environ["TEMP"]) / f"lepton-csc-{os.getpid()}"
     shutil.rmtree(tmp, ignore_errors=True)
@@ -497,16 +511,16 @@ def hacer_exe(zip_: Path, version: str):
         compilar_cs(fuente / "Instalador.cs", prog, man, PROG / "LeptonSupress.ico",
                     ["System.IO.Compression.dll", "System.Windows.Forms.dll", "System.Drawing.dll"],
                     extras=[cs])
-        borrar(EXE_INSTALADOR)
+        borrar(salida)
         largo = zip_.stat().st_size
-        with open(EXE_INSTALADOR, "wb") as out:
+        with open(salida, "wb") as out:
             out.write(prog.read_bytes())
             with open(zip_, "rb") as z:
                 shutil.copyfileobj(z, out, 1 << 22)
             out.write(largo.to_bytes(8, "little") + b"LEPTONZ1")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    log(f"   {EXE_INSTALADOR.name}: {mb(EXE_INSTALADOR.stat().st_size)}")
+    log(f"   {salida.name}: {mb(salida.stat().st_size)}")
 
 
 def revisar_imports():
@@ -581,8 +595,8 @@ def precompilar():
             str(PY / "Lib"), str(APP)])
 
 
-def hacer_zip():
-    destino = DIST_RAIZ / "LeptonSupress.zip"
+def hacer_zip(nombre: str = "LeptonSupress.zip"):
+    destino = DIST_RAIZ / nombre
     borrar(destino)
     log("10) Comprimiendo", destino)
     with zipfile.ZipFile(destino, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
@@ -596,7 +610,13 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--sin-zip", action="store_true", help="solo la carpeta (sin .zip ni .exe)")
     ap.add_argument("--sin-vbcable", action="store_true", help="no incluir el paquete de VB-CABLE")
+    ap.add_argument("--actualizacion", action="store_true",
+                    help="instalador de actualización (sin VB-CABLE): LeptonSupress-Actualizacion-N.N.N.exe")
     args = ap.parse_args()
+    if args.actualizacion:
+        if args.sin_zip:
+            sys.exit("--actualizacion y --sin-zip no van juntos (la actualización es el .exe).")
+        args.sin_vbcable = True
     sys.stdout.reconfigure(encoding="utf-8")
     t0 = time.time()
     version = leer_version()       # lo primero: si no es N.N.N, se frena sin tocar nada
@@ -621,14 +641,20 @@ def main():
     largo = max(len(str(f.relative_to(PROG))) for f in PROG.rglob("*"))
     log(f"   Tamaño de la carpeta: {mb(tamano(DIST))}  (ruta interna más larga: {largo} caracteres)")
     if not args.sin_zip:
-        z = hacer_zip()
+        # El completo y el de actualización tienen nombres distintos (zip y .exe): uno no pisa al otro.
+        salida = exe_actualizacion(version) if args.actualizacion else EXE_INSTALADOR
+        z = hacer_zip("LeptonSupress-Actualizacion.zip" if args.actualizacion else "LeptonSupress.zip")
         log(f"   Zip: {mb(z.stat().st_size)}")
-        hacer_exe(z, version)
+        hacer_exe(z, version, salida)
         # El programa del instalador guarda sus textos en UTF-16: se revisa también el .exe final.
-        datos = EXE_INSTALADOR.read_bytes()[:-z.stat().st_size - 16]
+        datos = salida.read_bytes()[:-z.stat().st_size - 16]
         if any(m.encode(c) in datos for m in ("[COMPLETAR", "{CONTACTO_SOPORTE}") for c in ("utf-8", "utf-16-le")):
-            borrar(EXE_INSTALADOR)
+            borrar(salida)
             sys.exit("El instalador .exe tiene textos sin completar: se borró.")
+        if args.actualizacion:
+            log(f"Instalador de ACTUALIZACIÓN: {salida}")
+            log(f"   tamaño {salida.stat().st_size} bytes, SHA-256 {sha256(salida).lower()}")
+            log("   Siguiente paso: empaquetado\\publicar.py (ver README, \"Cómo sacar una versión nueva\").")
     log(f"VB-CABLE: {estado_cable}")
     log(f"Versión: {version}")
     log(f"Listo en {time.time() - t0:.0f} s -> {DIST}")

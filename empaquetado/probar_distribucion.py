@@ -22,6 +22,11 @@ Qué hace (todo dentro de %TEMP%\\Prueba Lepton ñandú <código>\\, que se borr
      inicio automático, devuelve el nombre original al micrófono (ayudante de PRUEBA con
      dispositivos simulados: nunca toca un dispositivo real), borra programa y accesos, conserva o
      borra la configuración de prueba.
+  F. Actualizaciones con el Python de la copia (sin internet: servidor en 127.0.0.1): que estén
+     requests/certifi (y los certificados para HTTPS) DENTRO de la copia, que la dirección real
+     sea la fija y la de prueba solo se acepte con la variable del registro de pruebas, y que
+     busque, baje y verifique (SHA-256 bien y mal). El instalador en modo --actualizar se prueba
+     de punta a punta en probar_instalador_exe.py (parte 3).
 Todas las instancias de prueba usan un canal propio (LEPTON_SUPRESS_CANAL) y la clave de registro
 de prueba HKCU\\Software\\LeptonSupress_pruebas\\<id> (LEPTON_SUPRESS_REGISTRO_PRUEBAS), que se
 borra al final; se controla que no quede un valor "LeptonSupress" en la clave Run real.
@@ -285,6 +290,78 @@ def prueba_medicion_motores(tmp: Path, copia: Path):
                   f"sin freno: {d['sin_freno']}, MMCSS: {d['mmcss']}, prioridad: {d['prioridad']}")
 
 
+GUION_ACTUALIZACIONES = r"""
+import hashlib, json, os, sys
+res = {}
+import requests, certifi, urllib3, idna, charset_normalizer
+res["modulos"] = {m.__name__: os.path.abspath(m.__file__) for m in (requests, certifi, urllib3, idna, charset_normalizer)}
+res["certificados"] = os.path.abspath(certifi.where())
+res["certificados_existe"] = os.path.isfile(certifi.where())
+from lepton_supress import actualizaciones as act
+base = os.environ.pop("LEPTON_PRUEBA_BASE")
+registro = os.environ.pop("LEPTON_SUPRESS_REGISTRO_PRUEBAS")
+res["sin_variable"] = act.Actualizador.para_la_app().url
+os.environ[act.VARIABLE_PRUEBAS] = json.dumps({"base": base})
+res["sin_registro"] = act.Actualizador.para_la_app().url
+os.environ["LEPTON_SUPRESS_REGISTRO_PRUEBAS"] = registro
+a = act.Actualizador.para_la_app()
+res["con_todo"] = a.url
+r = a.revisar()
+res["estado"] = r.estado
+if r.nueva:
+    ruta = a.descargar(r.nueva.publicada)
+    res["bajado_ok"] = act.verificar(ruta, r.nueva.publicada) and ruta.startswith(os.environ["TEMP"])
+    malo = act.VersionPublicada(**{**r.nueva.publicada.__dict__, "sha256": "0" * 64})
+    try:
+        a.descargar(malo)
+        res["sha_malo"] = "lo aceptó"
+    except act.ErrorDescarga as e:
+        res["sha_malo"] = e.mensaje
+print("RESULTADO=" + json.dumps(res, ensure_ascii=True))
+"""
+
+
+def prueba_actualizaciones(tmp: Path, copia: Path):
+    import hashlib
+    sys.path.insert(0, str(RAIZ / "pruebas" / "ui"))
+    from servidor_local_pruebas import ServidorLocal
+    cuerpo = os.urandom(2 * 1024 * 1024)
+    guion = tmp / "guion actualizaciones.py"
+    guion.write_text(GUION_ACTUALIZACIONES, encoding="utf-8")
+    with ServidorLocal() as srv:
+        url = f"{srv.base}descargas/v99.0.0/LeptonSupress-Actualizacion-99.0.0.exe"
+        info = {"formato": 1, "versiones": [{"version": "99.0.0", "fecha": "2026-12-14", "novedades": ["Prueba."],
+                                             "url": url, "tamano": len(cuerpo),
+                                             "sha256": hashlib.sha256(cuerpo).hexdigest()}]}
+        srv.rutas["/actualizacion.json"] = (200, json.dumps(info).encode(), {})
+        srv.rutas["/descargas/v99.0.0/LeptonSupress-Actualizacion-99.0.0.exe"] = (200, cuerpo, {})
+        env = entorno_limpio(tmp, LEPTON_PRUEBA_BASE=srv.base)
+        r = subprocess.run([str(copia / "programa" / "python" / "python.exe"), str(guion)], env=env,
+                           cwd=str(copia / "programa"), capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=300)
+    linea = next((l for l in r.stdout.splitlines() if l.startswith("RESULTADO=")), None)
+    res = json.loads(linea[len("RESULTADO="):]) if linea else {}
+    if not res:
+        registrar("F. actualizaciones con el Python de la copia", False, (r.stdout + r.stderr)[-800:])
+        return
+    adentro = lambda ruta: os.path.normcase(ruta).startswith(os.path.normcase(str(copia)))
+    registrar("F. requests, certifi, urllib3, idna y charset_normalizer salen de la copia",
+              all(adentro(v) for v in res["modulos"].values()), str(res["modulos"]))
+    registrar("F. los certificados para HTTPS (certifi) están en la copia",
+              res["certificados_existe"] and adentro(res["certificados"]), res["certificados"])
+    real = "https://raw.githubusercontent.com/Lucas-Seyahian/Lepton-Supress/main/actualizacion.json"
+    registrar("F. sin variable de prueba, o sin la del registro de pruebas: la dirección real fija",
+              res["sin_variable"] == real and res["sin_registro"] == real)
+    registrar("F. con las dos variables: la dirección local de prueba", res["con_todo"] == srv.base + "actualizacion.json")
+    registrar("F. busca, baja y verifica la versión nueva", res.get("estado") == "nueva" and res.get("bajado_ok") is True,
+              str({k: res.get(k) for k in ("estado", "bajado_ok")}))
+    registrar("F. con el SHA-256 equivocado no la acepta",
+              res.get("sha_malo") == "La descarga llegó incompleta o dañada. Probá de nuevo más tarde.", str(res.get("sha_malo")))
+    pedidos = [c for c, _ in srv.pedidos]
+    registrar("F. solo se habló con el servidor local de prueba",
+              set(pedidos) <= {"/actualizacion.json", "/descargas/v99.0.0/LeptonSupress-Actualizacion-99.0.0.exe"}, str(pedidos))
+
+
 def prueba_instalacion(tmp: Path, copia: Path):
     destino = tmp / "Programas ñandú" / "LeptonSupress"
     escritorio = tmp / "Escritorio de prueba"
@@ -498,6 +575,7 @@ def main():
         if not opciones.solo_instalacion:
             prueba_portable(tmp, copia)
             prueba_medicion_motores(tmp, copia)
+            prueba_actualizaciones(tmp, copia)
         prueba_instalacion(tmp, copia)
     finally:
         # Ningún proceso colgado de la carpeta temporal; después se borra todo.

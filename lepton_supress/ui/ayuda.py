@@ -3,7 +3,8 @@ Instructivo "Cómo conectar Lepton Supress con Meet, Zoom o Teams".
 
 Se usa de dos formas: como panel dentro de la ventana (cuando falta el
 micrófono virtual) y como ventanita de ayuda (botón "Ayuda", que además tiene
-el bloque "Acerca de" con el logo de Lepton Sistemas y la versión).
+el bloque "Acerca de" con el logo de Lepton Sistemas, la versión y el botón
+"Buscar actualizaciones").
 
 El micrófono virtual (VB-CABLE) lo instala el instalador de Lepton Supress. La
 app en sí no descarga ni instala nada: solo explica y ofrece abrir la página
@@ -232,9 +233,16 @@ class PanelConexion(Tarjeta):
 
 
 class DialogoAyuda(QDialog):
-    """Ventanita de ayuda con el mismo instructivo y "Acerca de"."""
+    """Ventanita de ayuda con el mismo instructivo y "Acerca de".
 
-    def __init__(self, parent: Optional[QWidget] = None, falta_cable: bool = False):
+    Con `buscar=True`, "Acerca de" tiene el botón "Buscar actualizaciones" (avisa
+    con la señal `buscar_actualizaciones`; la ventana principal hace la búsqueda y
+    contesta con `poner_busqueda`)."""
+
+    buscar_actualizaciones = Signal()
+
+    def __init__(self, parent: Optional[QWidget] = None, falta_cable: bool = False,
+                 buscar: bool = False):
         super().__init__(parent)
         self.setWindowTitle("Ayuda - Lepton Supress")
         capa = QVBoxLayout(self)
@@ -256,6 +264,22 @@ class DialogoAyuda(QDialog):
         self.version.setAlignment(Qt.AlignCenter)
         self.version.setTextInteractionFlags(Qt.TextSelectableByMouse)   # se puede copiar
         acerca.capa.addWidget(self.version)
+        # Buscar actualizaciones (junto a la versión).
+        from lepton_supress.ui.actualizar import BOTON_BUSCAR
+        self.boton_buscar = QPushButton(BOTON_BUSCAR)
+        self.boton_buscar.clicked.connect(self.buscar_actualizaciones.emit)
+        fila_buscar = QHBoxLayout()
+        fila_buscar.addStretch(1)
+        fila_buscar.addWidget(self.boton_buscar)
+        fila_buscar.addStretch(1)
+        acerca.capa.addLayout(fila_buscar)
+        self.resultado_busqueda = QLabel()
+        self.resultado_busqueda.setObjectName("resultadoBusqueda")
+        self.resultado_busqueda.setWordWrap(True)
+        self.resultado_busqueda.setAlignment(Qt.AlignCenter)
+        self.resultado_busqueda.setVisible(False)
+        acerca.capa.addWidget(self.resultado_busqueda)
+        self.boton_buscar.setVisible(buscar)
         capa.addWidget(acerca)
 
         botones = QDialogButtonBox(QDialogButtonBox.Close)
@@ -264,6 +288,13 @@ class DialogoAyuda(QDialog):
         capa.addWidget(botones)
         # Ancho fijo y alto justo para el texto (sin espacio vacío abajo).
         self.setFixedWidth(460)
+        self._ajustar()
+
+    def poner_busqueda(self, texto: str, buscando: bool = False) -> None:
+        """Muestra el resultado de "Buscar actualizaciones" (o "Buscando…")."""
+        self.resultado_busqueda.setText(texto)
+        self.resultado_busqueda.setVisible(bool(texto))
+        self.boton_buscar.setEnabled(not buscando)
         self._ajustar()
 
     def _ajustar(self) -> None:

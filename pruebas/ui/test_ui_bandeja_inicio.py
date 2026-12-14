@@ -27,6 +27,28 @@ RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 CARPETA_UI = os.path.join(RAIZ, "lepton_supress", "ui")
 
 
+class RelojFalso:
+    """Reloj de la espera del arranque con Windows que solo avanza cuando la prueba
+    lo pide: así las pruebas no dependen de lo rápida que esté la PC."""
+
+    def __init__(self):
+        self.t = 1000.0
+
+    def __call__(self):
+        return self.t
+
+    def avanzar(self, segundos):
+        self.t += segundos
+
+
+def _listados(s):
+    return sum(1 for c in s.llamadas if c[0] == "listar_dispositivos")
+
+
+def _iniciados(s):
+    return sum(1 for c in s.llamadas if c[0] == "iniciar")
+
+
 def _ventana(qapp, ruta_cfg, escenario="normal", bandeja=True, **kw):
     from lepton_supress.ui.ventana import VentanaPrincipal
     opciones = {k: kw.pop(k) for k in list(kw) if k in ("nombre_virtual", "listas_vacias")}
@@ -222,13 +244,15 @@ def test_abrir_el_menu_refresca_la_lista_sin_trabar(qapp, ruta_cfg):
 
 def test_lista_lenta_no_traba_el_menu(qapp, ruta_cfg):
     v, s = _ventana(qapp, ruta_cfg, escenario="lento")
-    s.demora_metodos = 1.0
+    # Cada pedido al servicio tarda 3 s: si el menú esperara la lista, tardaría eso.
+    # (Margen amplio para una PC cargada: menos de la mitad.)
+    s.demora_metodos = 3.0
     try:
         import time
         t0 = time.monotonic()
         v.bandeja.menu.aboutToShow.emit()
         QApplication.processEvents()
-        assert time.monotonic() - t0 < 0.3
+        assert time.monotonic() - t0 < 1.5
     finally:
         v.salir()
 
@@ -499,16 +523,18 @@ def test_la_clave_run_real_no_tiene_nada_de_lepton():
 # Arranque con --bandeja
 # ----------------------------------------------------------------------
 def test_arranque_bandeja_espera_el_sonido_en_silencio(qapp, ruta_cfg):
+    # El reloj de la espera no avanza: la espera de 10 s no se termina nunca en esta prueba.
     v, s = _ventana(qapp, ruta_cfg, escenario="sonido_tarde", listas_vacias=2,
-                    arranque_bandeja=True, segundos_espera_inicio=10, pausa_reintento=0.1)
+                    arranque_bandeja=True, segundos_espera_inicio=10, pausa_reintento=0.1,
+                    reloj=RelojFalso())
     try:
-        assert esperar(lambda: v.dispositivos is not None)
+        assert esperar(lambda: v.dispositivos is not None, 30)
         assert v.situacion == "buscando"
         assert "Buscando el micrófono" in v.bandeja.icono.toolTip()
         assert not any(c[0] == "iniciar" for c in s.llamadas)
         # Aparece el sonido: arranca solo, sin globos.
-        assert esperar(lambda: v.situacion == "pasa", 5)
-        assert sum(1 for c in s.llamadas if c[0] == "listar_dispositivos") >= 3
+        assert esperar(lambda: v.situacion == "pasa", 30)
+        assert _listados(s) >= 3
         assert v.globos == []
         assert not v.isVisible()
     finally:
@@ -516,31 +542,40 @@ def test_arranque_bandeja_espera_el_sonido_en_silencio(qapp, ruta_cfg):
 
 
 def test_arranque_bandeja_sin_cable_avisa_al_final(qapp, ruta_cfg):
+    reloj = RelojFalso()
     v, s = _ventana(qapp, ruta_cfg, escenario="sin_cable", arranque_bandeja=True,
-                    segundos_espera_inicio=3.0, pausa_reintento=0.1)
+                    segundos_espera_inicio=3.0, pausa_reintento=0.1, reloj=reloj)
     try:
-        assert esperar(lambda: v.dispositivos is not None)
+        assert esperar(lambda: v.dispositivos is not None, 30)
         assert v.situacion == "buscando" and v.globos == []
-        assert esperar(lambda: v.globos, 10)
+        # Mientras dura la espera, reintenta en silencio.
+        assert esperar(lambda: _listados(s) >= 3, 30)
+        assert v.situacion == "buscando" and v.globos == []
+        reloj.avanzar(3.0)          # se terminó la espera de 3 s
+        assert esperar(lambda: v.globos, 30)
         from lepton_supress.ui import ventana as modulo
         assert v.globos == [(modulo.GLOBO_PROBLEMA, modulo.GLOBO_SIN_CABLE, True)]
         assert v.situacion == "apagado"
-        assert sum(1 for c in s.llamadas if c[0] == "listar_dispositivos") >= 3
+        assert _listados(s) >= 3
     finally:
         v.salir()
 
 
 def test_arranque_bandeja_reintenta_el_servicio_y_despues_muestra_el_error(qapp, ruta_cfg):
+    reloj = RelojFalso()
     v, s = _ventana(qapp, ruta_cfg, escenario="error_inicio", arranque_bandeja=True,
-                    segundos_espera_inicio=3.0, pausa_reintento=0.1)
+                    segundos_espera_inicio=3.0, pausa_reintento=0.1, reloj=reloj)
     try:
-        assert esperar(lambda: any(c[0] == "iniciar" for c in s.llamadas))
-        assert esperar(lambda: v.situacion == "error", 10)
-        assert sum(1 for c in s.llamadas if c[0] == "iniciar") >= 3
+        assert esperar(lambda: any(c[0] == "iniciar" for c in s.llamadas), 30)
+        # Mientras dura la espera, reintenta el servicio en silencio.
+        assert esperar(lambda: _iniciados(s) >= 3, 30)
+        reloj.avanzar(3.0)          # se terminó la espera de 3 s
+        assert esperar(lambda: v.situacion == "error", 30)
+        assert _iniciados(s) >= 3
         assert v.globos and v.globos[-1][1] == simulado.ERROR_INICIO
-        n = sum(1 for c in s.llamadas if c[0] == "iniciar")
+        n = _iniciados(s)
         esperar(lambda: False, 0.5)
-        assert sum(1 for c in s.llamadas if c[0] == "iniciar") == n     # ya no reintenta
+        assert _iniciados(s) == n     # ya no reintenta
     finally:
         v.salir()
 

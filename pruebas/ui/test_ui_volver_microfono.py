@@ -53,6 +53,20 @@ def _ventana(qapp, ruta_cfg, microfono=JABRA, ausentes=(JABRA,), bandeja=True,
     return v, s
 
 
+class RelojFalso:
+    """Reloj de la espera del arranque con Windows que solo avanza cuando la prueba lo
+    pide: así no depende de lo rápida que esté la PC."""
+
+    def __init__(self):
+        self.t = 1000.0
+
+    def __call__(self):
+        return self.t
+
+    def avanzar(self, segundos):
+        self.t += segundos
+
+
 def _cuantas(s, nombre):
     return sum(1 for c in s.llamadas if c[0] == nombre)
 
@@ -194,15 +208,16 @@ def test_espera_a_que_termine_la_prueba_escuchandome(qapp, ruta_cfg):
 # Arranque con Windows (--bandeja)
 # ----------------------------------------------------------------------
 def test_arranque_bandeja_espera_al_microfono_elegido(qapp, ruta_cfg):
+    # La espera de 10 s no se termina nunca en esta prueba (reloj detenido).
     v, s = _ventana(qapp, ruta_cfg, arranque_bandeja=True, segundos_espera_inicio=10,
-                    pausa_reintento=0.1)
+                    pausa_reintento=0.1, reloj=RelojFalso())
     try:
-        assert esperar(lambda: v.dispositivos is not None)
+        assert esperar(lambda: v.dispositivos is not None, 30)
         esperar(lambda: False, 0.4)
         assert v.situacion == "buscando" and _cuantas(s, "iniciar") == 0
         assert "Buscando el micrófono" in v.bandeja.icono.toolTip()
         s.microfonos_ausentes.clear()                   # Windows termina de mostrar los auriculares
-        assert esperar(lambda: _usando(v, JABRA), 5)
+        assert esperar(lambda: _usando(v, JABRA), 30)
         assert _cuantas(s, "iniciar") == 1 and _cuantas(s, "reabrir") == 0
         assert v.globos == [] and not v.isVisible()
     finally:
@@ -210,11 +225,14 @@ def test_arranque_bandeja_espera_al_microfono_elegido(qapp, ruta_cfg):
 
 
 def test_arranque_bandeja_sin_el_elegido_arranca_con_otro_y_avisa_una_vez(qapp, ruta_cfg):
+    reloj = RelojFalso()
     v, s = _ventana(qapp, ruta_cfg, arranque_bandeja=True, segundos_espera_inicio=1.0,
-                    pausa_reintento=0.1)
+                    pausa_reintento=0.1, reloj=reloj)
     try:
-        assert esperar(lambda: _usando(v, PC), 6)
-        assert esperar(lambda: v.globos, 3)
+        assert esperar(lambda: _cuantas(s, "listar_dispositivos") >= 2, 30)
+        reloj.avanzar(1.0)                              # se terminó la espera de 1 s
+        assert esperar(lambda: _usando(v, PC), 30)
+        assert esperar(lambda: v.globos, 30)
         texto = modulo.GLOBO_OTRO_MICROFONO.format(elegido="Jabra Evolve2 30",
                                                    en_uso="Micrófono de la PC")
         assert v.globos == [(modulo.GLOBO_OTRO_MICROFONO_TITULO, texto, False)]
@@ -223,7 +241,7 @@ def test_arranque_bandeja_sin_el_elegido_arranca_con_otro_y_avisa_una_vez(qapp, 
         esperar(lambda: False, 0.5)
         assert len(v.globos) == 1                       # una sola vez
         s.microfonos_ausentes.clear()
-        assert esperar(lambda: _usando(v, JABRA), 5)    # y después vuelve solo
+        assert esperar(lambda: _usando(v, JABRA), 30)   # y después vuelve solo
         assert len(v.globos) == 1
         assert contrato.cargar_config(ruta_cfg).microfono == JABRA
     finally:
@@ -281,16 +299,17 @@ def test_con_el_nucleo_real_termina_usando_el_elegido(qapp, ruta_cfg, arranque_b
     s = ServicioConNucleo(F.BackendFalso(ausentes=(F.JABRA_MIC,)))
     v, _ = _ventana(qapp, ruta_cfg, microfono=F.JABRA_MIC, servicio=s,
                     arranque_bandeja=arranque_bandeja, segundos_espera_inicio=10,
-                    pausa_reintento=0.2, intervalo_buscar_microfono=0.2)
+                    pausa_reintento=0.2, intervalo_buscar_microfono=0.2,
+                    reloj=RelojFalso())      # la espera de 10 s no se termina en esta prueba
     try:
         if arranque_bandeja:
-            assert esperar(lambda: v.situacion == "buscando")
+            assert esperar(lambda: v.situacion == "buscando", 30)
             esperar(lambda: False, 0.4)
             assert s.backend.aperturas == []            # espera en silencio
         else:
-            assert esperar(lambda: _usando(v, F.REALTEK_MIC))
+            assert esperar(lambda: _usando(v, F.REALTEK_MIC), 30)
         s.backend.ausentes.clear()                      # Windows muestra los auriculares
-        assert esperar(lambda: _usando(v, F.JABRA_MIC), 8)
+        assert esperar(lambda: _usando(v, F.JABRA_MIC), 30)
         e = v.estado
         assert e.aviso is None and e.error is None
         assert contrato.cargar_config(ruta_cfg).microfono == F.JABRA_MIC

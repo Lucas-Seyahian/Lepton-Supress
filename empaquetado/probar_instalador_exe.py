@@ -11,13 +11,26 @@ Prueba el instalador de un solo archivo (distribucion\\Instalar Lepton Supress.e
     HKCU\\Software\\LeptonSupress_pruebas\\<id>), que se borra al final. Se controla que no quede un
     valor "LeptonSupress" en la clave Run real (no se toca ningún otro valor de esa clave).
 
+Además (parte 3) prueba la ACTUALIZACIÓN de punta a punta, sin internet: instala con el .exe completo,
+hace creer a la copia instalada que es una versión vieja, levanta un servidor en 127.0.0.1 con un
+actualizacion.json de prueba y el instalador de actualización (distribucion\\LeptonSupress-Actualizacion-
+N.N.N.exe, de  armar.py --actualizacion), y desde la app instalada (con su Python) busca, baja,
+verifica y abre el instalador en modo --actualizar con el mismo diálogo de la app ("Actualizar ahora").
+Controla que cierre la app abierta, instale encima conservando la configuración, no toque VB-CABLE ni
+el nombre del micrófono virtual, vuelva a abrir la app y termine con "se actualizó a la versión X".
+La app instalada de prueba usa la dirección local SOLO porque está la variable de pruebas
+LEPTON_SUPRESS_ACTUALIZACION_PRUEBAS junto con LEPTON_SUPRESS_REGISTRO_PRUEBAS (ver actualizaciones.py).
+
 Uso (desde C:\\CoWork\\LeptonSupress):
     .venv\\Scripts\\python.exe empaquetado\\probar_instalador_exe.py [--exe OTRO.exe] [--solo-cable]
+                                                           [--exe-actualizacion OTRO.exe]
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -29,6 +42,7 @@ from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
 EXE = AQUI.parent / "distribucion" / "Instalar Lepton Supress.exe"
+EXE_ACTUALIZACION = None      # distribucion\LeptonSupress-Actualizacion-<versión>.exe (se arma en main)
 PAQUETE = AQUI / "terceros" / "VBCABLE_Driver_Pack46.zip"
 SR = os.environ.get("SystemRoot", r"C:\Windows")
 POWERSHELL = rf"{SR}\System32\WindowsPowerShell\v1.0\powershell.exe"
@@ -144,8 +158,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--exe", help="probar otro instalador (por ejemplo, uno compilado aparte)")
     ap.add_argument("--solo-cable", action="store_true", help="solo los escenarios de VB-CABLE y el nombre")
+    ap.add_argument("--exe-actualizacion", help="otro instalador de actualización")
     a = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
+    global EXE_ACTUALIZACION
+    EXE_ACTUALIZACION = (Path(a.exe_actualizacion) if a.exe_actualizacion else
+                         AQUI.parent / "distribucion" / f"LeptonSupress-Actualizacion-{version_esperada()}.exe")
     if a.exe:
         EXE = Path(a.exe)
     if not EXE.is_file():
@@ -165,6 +183,7 @@ def main():
         admin = compilar_ayudante_prueba(tmp)
         if not a.solo_cable:
             probar_completo(tmp, admin)
+            probar_actualizar(tmp)
         probar_cable(tmp, admin)
     finally:
         for pid in procesos_bajo(tmp):
@@ -321,6 +340,209 @@ def probar_completo(tmp: Path, admin: Path):
     registrar("1. actualizar desde otra versión: la pantalla final dice «de la X a la Y» y queda el version.txt nuevo",
               f"Lepton Supress se actualizó de la versión 0.9.0 a la {version}." in log and leida == version,
               f"version.txt: {leida!r}")
+
+
+# ------------------------------------------------------------------------------------------------
+# 3) Actualización de punta a punta (servidor local en 127.0.0.1, nada de internet)
+# ------------------------------------------------------------------------------------------------
+VERSION_VIEJA = "1.0.0"
+
+# Lo corre el Python de la app INSTALADA de prueba (LeptonSupress.exe = su pythonw): busca la versión
+# nueva con el Actualizador de la app y toca "Actualizar ahora" en el mismo diálogo que ve la persona.
+GUION_ACTUALIZAR = r"""
+import json, sys, time, traceback
+res = {}
+try:
+    from PySide6.QtWidgets import QApplication
+    app = QApplication([])
+    from lepton_supress import actualizaciones
+    from lepton_supress.ui.actualizar import DialogoActualizacion
+    a = actualizaciones.Actualizador.para_la_app()
+    res.update(url=a.url, prefijo=a.prefijo, instalada=a.instalada, puede=a.puede_actualizar(),
+               carpeta=a.carpeta_instalacion())
+    r = a.revisar()
+    res.update(estado=r.estado, detalle=r.detalle)
+    if r.nueva is not None:
+        res["nueva"] = r.nueva.version
+        res["novedades"] = [list(x[1]) for x in r.nueva.novedades]
+        d = DialogoActualizacion(r.nueva, a, a.puede_actualizar())
+        d.show()
+        res["boton_visible"] = d.boton_actualizar.isVisible()
+        d.actualizar_ahora()
+        t0 = time.time()
+        while d.salio_bien is None and time.time() - t0 < 600:
+            app.processEvents()
+            time.sleep(0.05)
+        res.update(salio_bien=d.salio_bien, final=d.etiqueta_final.text())
+except Exception:
+    res["error"] = traceback.format_exc()
+with open(sys.argv[1], "w", encoding="utf-8") as f:
+    json.dump(res, f, ensure_ascii=False)
+"""
+
+
+def sha256_archivo(ruta: Path) -> str:
+    h = hashlib.sha256()
+    with open(ruta, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def esperar(condicion, segundos: float, paso: float = 1.0) -> bool:
+    fin = time.time() + segundos
+    while time.time() < fin:
+        if condicion():
+            return True
+        time.sleep(paso)
+    return bool(condicion())
+
+
+def probar_actualizar(tmp: Path):
+    if EXE_ACTUALIZACION is None or not EXE_ACTUALIZACION.is_file():
+        registrar("3. hay instalador de actualización (armar.py --actualizacion)", False, str(EXE_ACTUALIZACION))
+        return
+    sys.path.insert(0, str(AQUI.parent / "pruebas" / "ui"))
+    from servidor_local_pruebas import ServidorLocal
+
+    version = version_esperada()
+    destino = tmp / "Programs act" / "LeptonSupress"
+    escritorio, menu = tmp / "Escritorio act", tmp / "Menú act" / "Lepton Supress"
+    rutas = ["--destino", str(destino), "--escritorio", str(escritorio), "--menu", str(menu)]
+    appdata = tmp / "AppData act" / "Roaming"
+    datos = appdata / "LeptonSupress"
+    datos.mkdir(parents=True)
+    # SEGURIDAD (igual que en la parte 1): la marca para que la app instalada de prueba NO lance el
+    # ayudante real del micrófono. Y una configuración propia, para ver que se conserva.
+    ruta_ayudante = os.path.join(os.path.abspath(str(destino)), "admin", "LeptonSupressAdmin.exe")
+    vj = datos / "ventana.json"
+    vj.write_text(json.dumps({"renombrar_intentado": ruta_ayudante}), encoding="utf-8")
+    cfg = datos / "config.json"
+    cfg.write_text(json.dumps({"modo": "ruido", "sensibilidad_db": 7.5, "activar_al_abrir": False,
+                               "avisar_actualizaciones": True}), encoding="utf-8")
+    env = entorno(tmp, APPDATA=str(appdata))
+
+    # a) Instalar con el .exe completo (cable ya instalado y ya renombrado: no llama al ayudante).
+    a = archivo_kv(tmp / "audio act.txt", cable="si", nombre_lepton="si")
+    rc, log = correr(tmp, "3 instalar", rutas + ["--simular-audio", str(a), "--abrir", "no"], env)
+    exe_app = destino / "python" / "LeptonSupress.exe"
+    registrar("3. instalación de partida", rc == 0 and exe_app.is_file(), f"código {rc}")
+    if rc != 0 or not exe_app.is_file():
+        return
+    # b) Que la copia instalada se crea una versión vieja (el .pyc de version.py se borra: se
+    #    compiló con "unchecked-hash" y si no, Python no relee el .py).
+    vpy = destino / "app" / "lepton_supress" / "version.py"
+    vpy.write_text(vpy.read_text(encoding="utf-8").replace(f'"{version}"', f'"{VERSION_VIEJA}"'), encoding="utf-8")
+    for pyc in (vpy.parent / "__pycache__").glob("version.*.pyc"):
+        pyc.unlink()
+    (destino / "version.txt").write_text(VERSION_VIEJA, encoding="utf-8")
+    r = subprocess.run([str(destino / "python" / "python.exe"), "-m", "lepton_supress", "--version"], env=env,
+                       cwd=str(destino), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    registrar("3. la copia instalada dice ser la versión vieja", (r.stdout + r.stderr).strip() == f"Lepton Supress {VERSION_VIEJA}",
+              (r.stdout + r.stderr).strip())
+
+    tam, sha = EXE_ACTUALIZACION.stat().st_size, sha256_archivo(EXE_ACTUALIZACION)
+    log_act = tmp / "log 3 actualizar.txt"
+    with ServidorLocal() as srv:
+        nombre = EXE_ACTUALIZACION.name
+        url = f"{srv.base}descargas/v{version}/{nombre}"
+        info = {"formato": 1, "versiones": [
+            {"version": version, "fecha": "2026-12-14", "novedades": ["Novedad de prueba nueva."],
+             "url": url, "tamano": tam, "sha256": sha},
+            {"version": "1.0.5", "fecha": "2026-12-01", "novedades": ["Novedad de prueba intermedia."],
+             "url": f"{srv.base}descargas/v1.0.5/{nombre}", "tamano": tam, "sha256": sha},
+            {"version": VERSION_VIEJA, "fecha": "2026-11-01", "novedades": ["No se tiene que mostrar."],
+             "url": f"{srv.base}descargas/v{VERSION_VIEJA}/{nombre}", "tamano": tam, "sha256": sha}]}
+        srv.rutas["/actualizacion.json"] = (200, json.dumps(info).encode("utf-8"), {})
+        srv.rutas[f"/descargas/v{version}/{nombre}"] = (200, EXE_ACTUALIZACION, {})
+        prueba = json.dumps({"base": srv.base, "argumentos": ["--auto", "--log", str(log_act),
+                                                              "--escritorio", str(escritorio), "--menu", str(menu)]})
+        env_act = dict(env, LEPTON_SUPRESS_ACTUALIZACION_PRUEBAS=prueba)
+
+        # c) La app abierta (la que el instalador tiene que cerrar y volver a abrir).
+        p_app = subprocess.Popen([str(exe_app), "-m", "lepton_supress"], env=env_act, cwd=str(destino))
+        abierta = esperar(lambda: p_app.pid in procesos_bajo(destino), 60)
+        time.sleep(3)
+        registrar("3. la app vieja está abierta", abierta and p_app.poll() is None, f"PID {p_app.pid}")
+        # La app, al abrir, puede volver a escribir la configuración completa: se compara desde acá.
+        cfg_antes = json.loads(cfg.read_text(encoding="utf-8"))
+
+        # d) Buscar, bajar, verificar y abrir el instalador, desde la app instalada.
+        guion = tmp / "guion actualizar.py"
+        guion.write_text(GUION_ACTUALIZAR, encoding="utf-8")
+        salida = tmp / "resultado guion.json"
+        t0 = time.time()
+        g = subprocess.run([str(exe_app), str(guion), str(salida)], env=env_act, cwd=str(destino), timeout=900)
+        res = json.loads(salida.read_text(encoding="utf-8")) if salida.exists() else {}
+        registrar("3. la app instalada de prueba usa la dirección local (variable de pruebas)",
+                  res.get("url") == srv.base + "actualizacion.json" and res.get("instalada") == VERSION_VIEJA
+                  and res.get("puede") is True
+                  and os.path.normcase(res.get("carpeta") or "") == os.path.normcase(os.path.abspath(str(destino))),
+                  str({k: res.get(k) for k in ("url", "instalada", "puede", "carpeta", "error")}))
+        registrar("3. ve la versión nueva y las novedades acumuladas (la más nueva arriba, sin las viejas)",
+                  res.get("estado") == "nueva" and res.get("nueva") == version
+                  and res.get("novedades") == [["Novedad de prueba nueva."], ["Novedad de prueba intermedia."]]
+                  and res.get("boton_visible") is True, str(res.get("novedades")))
+        registrar("3. bajó, verificó y abrió el instalador (diálogo de la app, «Actualizar ahora»)",
+                  g.returncode == 0 and res.get("salio_bien") is True,
+                  f"{res.get('final')!r} {res.get('error') or ''} ({time.time() - t0:.0f} s)")
+        pedidos = [c for c, _ in srv.pedidos]
+        agentes = {h.get("User-Agent") for _, h in srv.pedidos}
+        registrar("3. pedidos: el json y el instalador, con User-Agent genérico y sin datos",
+                  "/actualizacion.json" in pedidos and f"/descargas/v{version}/{nombre}" in pedidos
+                  and agentes == {f"LeptonSupress/{VERSION_VIEJA}"}
+                  and not any("Cookie" in h or "Authorization" in h for _, h in srv.pedidos), f"{pedidos} {agentes}")
+
+        # e) Esperar a que el instalador (separado de la app) termine.
+        terminado = esperar(lambda: log_act.exists() and "=== fin ===" in log_act.read_text(encoding="utf-8-sig"), 900, 2)
+    log = log_act.read_text(encoding="utf-8-sig") if log_act.exists() else ""
+    registrar("3. el instalador de actualización terminó", terminado, str(log_act))
+    registrar("3. modo actualizar: sin VB-CABLE, sin ayudante, sin preguntas de audio",
+              "MODO ACTUALIZAR" in log and "VB-CABLE" not in log.split("MODO ACTUALIZAR", 1)[-1].replace("VBCABLE", "")
+              and "Ayudante (" not in log and "PANTALLA [Micrófono virtual VB-CABLE]" not in log
+              and "PANTALLA [Nombre del micrófono virtual]" not in log and "PANTALLA [Revisá tus auriculares]" not in log
+              and "--simular-audio" not in log)
+    pantallas = [l for l in log.splitlines() if "PANTALLA [" in l]
+    registrar("3. una sola pantalla al final: «Lepton Supress se actualizó a la versión X.»",
+              pantallas == [l for l in log.splitlines() if "PANTALLA [Actualización lista]" in l] and len(pantallas) == 1
+              and f"Lepton Supress se actualizó a la versión {version}." in log and "BOTONES: Cerrar" in log,
+              " / ".join(pantallas))
+    leida = (destino / "version.txt").read_text(encoding="utf-8") if (destino / "version.txt").exists() else None
+    r = subprocess.run([str(destino / "python" / "python.exe"), "-m", "lepton_supress", "--version"], env=env,
+                       cwd=str(destino), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    registrar("3. quedó instalada la versión nueva", leida == version and (r.stdout + r.stderr).strip() == f"Lepton Supress {version}",
+              f"version.txt {leida!r}, --version {(r.stdout + r.stderr).strip()!r}")
+    registrar("3. cerró la app vieja (con --salir) y respetó lo de la instalación",
+              p_app.poll() is not None and f"VERSION_ANTERIOR={VERSION_VIEJA}" in log
+              and "INICIO_AUTOMATICO=respetado:si" in log and (destino / "inicio_automatico.txt").is_file(),
+              f"código de la app vieja: {p_app.poll()}")
+    nuevos = esperar(lambda: [p for p in procesos_bajo(destino) if p != p_app.pid], 60) and \
+        [p for p in procesos_bajo(destino) if p != p_app.pid]
+    registrar("3. volvió a abrir Lepton Supress", bool(nuevos) and f"Abrir: {exe_app}" in log, f"PIDs {nuevos}")
+    cfg_despues = json.loads(cfg.read_text(encoding="utf-8")) if cfg.exists() else {}
+    registrar("3. la configuración del usuario se mantuvo",
+              cfg_despues == cfg_antes and cfg_despues.get("sensibilidad_db") == 7.5,
+              f"antes {cfg_antes}, después {cfg_despues}")
+    accesos = [escritorio / "Lepton Supress.lnk", menu / "Lepton Supress.lnk"]
+    registrar("3. accesos directos en su lugar (los de prueba)", all(p.exists() for p in accesos))
+    restos = [p.name for p in (tmp / "t").glob("LS-*")]
+    registrar("3. el instalador borró su carpeta temporal", not restos, ", ".join(restos))
+
+    # f) Cerrar la app nueva limpio y controlar el blindaje del ayudante.
+    cerrada = esperar(lambda: (subprocess.run([str(destino / "python" / "python.exe"), "-m", "lepton_supress", "--salir"],
+                                              env=env, capture_output=True, timeout=60) and False)
+                      or not procesos_bajo(destino), 120, 3)
+    registrar("3. la app nueva se cerró con --salir", cerrada)
+    reg = destino / "registro_admin.txt"
+    llamadas = [l for l in (reg.read_text(encoding="utf-8").splitlines() if reg.exists() else [])
+                if "=== LeptonSupressAdmin" in l]
+    marca_app = json.loads(vj.read_text(encoding="utf-8")).get("renombrar_intentado") if vj.exists() else None
+    registrar("3. la app instalada de prueba NO lanzó el ayudante del micrófono",
+              not llamadas and marca_app == ruta_ayudante, f"llamadas: {llamadas}, marca: {marca_app!r}")
+    for pid in procesos_bajo(destino):
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True)
+    descargas = [p.name for p in (tmp / "t").glob("LeptonSupress-actualizacion-*")]
+    print(f"   (carpetas de descarga que quedan para limpiar la próxima vez: {descargas})")
 
 
 # ------------------------------------------------------------------------------------------------

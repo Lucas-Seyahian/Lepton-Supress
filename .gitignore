@@ -5,7 +5,8 @@
 # Resultado del armado (se regenera con empaquetado\armar.py; el instalador pesa más de 200 MB)
 distribucion/
 
-# Carpeta de entrega (copia del instalador y la guía; se publica como "Release" en GitHub)
+# Carpeta de entrega (instalador COMPLETO, con VB-CABLE, y la guía): se reparte solo dentro de la
+# oficina y NO se publica. En los Releases de GitHub va solo el instalador de actualización.
 Lepton Supress - Para repartir/
 
 # Paquete de VB-CABLE (producto de VB-Audio): no se reparte desde este repositorio público.

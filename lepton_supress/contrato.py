@@ -89,6 +89,8 @@ class Config:
     iniciar_con_windows: bool = False        # abrir la app (en la bandeja) al prender la PC.
                                              # Es un reflejo: lo que vale es el registro de Windows
                                              # (lo lee y escribe ui/inicio_windows.py).
+    avisar_actualizaciones: bool = True      # buscar sola las versiones nuevas y avisar
+                                             # (el botón "Buscar actualizaciones" anda igual)
 
 
 def carpeta_datos() -> str:
@@ -119,6 +121,8 @@ def cargar_config(ruta: Optional[str] = None) -> Config:
         cfg.motor = MOTOR_CALIDAD
     # Configs viejas (sin el campo) o con un valor raro: queda en False.
     cfg.iniciar_con_windows = cfg.iniciar_con_windows is True
+    # Configs viejas (sin el campo) o con un valor raro: queda activado (lo de fábrica).
+    cfg.avisar_actualizaciones = cfg.avisar_actualizaciones is not False
     return cfg
 
 
