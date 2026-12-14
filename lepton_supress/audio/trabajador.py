@@ -7,6 +7,7 @@ proceso aparte (multiprocessing, modo "spawn"). Habla con la ventana por una
 tubería (Pipe):
 
   ventana -> trabajador   ("iniciar", cfg_dict) ("detener",) ("aplicar", cfg_dict)
+                          ("reabrir", cfg_dict)
                           ("calibrar", cfg_dict, segundos, id)
                           ("medir_motores", motores, segundos, id) ("cerrar",)
   trabajador -> ventana   ("listo", pid)
@@ -131,6 +132,8 @@ def principal(conn, opciones: OpcionesTrabajador) -> None:
                     nucleo.detener()
                 elif orden == "aplicar":
                     nucleo.aplicar(_cfg_desde_dict(msg[1]))
+                elif orden == "reabrir":
+                    nucleo.reabrir(_cfg_desde_dict(msg[1]))
                 elif orden == "calibrar":
                     nucleo.calibrar(_cfg_desde_dict(msg[1]), msg[2], msg[3])
                 elif orden == "medir_motores":

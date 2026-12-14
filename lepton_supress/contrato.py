@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import asdict, dataclass, field, fields
 from typing import Callable, Optional, Protocol
 
@@ -171,6 +172,31 @@ class Dispositivos:
     nombre_microfono_virtual: Optional[str] = None
 
 
+def _clave_flexible(nombre: str) -> str:
+    """Nombre sin el número que Windows agrega a los USB ('3- Jabra' -> 'Jabra')."""
+    return re.sub(r"\(\d+-\s*", "(", " ".join(str(nombre).split())).lower()
+
+
+def buscar_nombre(nombres, pedido: Optional[str]) -> Optional[str]:
+    """
+    Regla común (servicio y ventana) para encontrar un dispositivo guardado
+    en una lista de nombres: primero el nombre exacto; si no, el ÚNICO que
+    coincide ignorando el número que Windows les pone a los USB ('3- Jabra'),
+    que puede cambiar si se enchufa en otro puerto. Devuelve el nombre de la
+    lista, o None si no está (o si hay dos iguales y no se sabe cuál es).
+    """
+    if not pedido:
+        return None
+    nombres = list(nombres)
+    buscado = " ".join(str(pedido).split())
+    for n in nombres:
+        if " ".join(str(n).split()) == buscado:
+            return n
+    flex = _clave_flexible(buscado)
+    parecidos = [n for n in nombres if _clave_flexible(n) == flex]
+    return parecidos[0] if len(parecidos) == 1 else None
+
+
 class ServicioAudio(Protocol):
     """
     Lo que la ventana puede pedirle al servicio de audio.
@@ -191,6 +217,16 @@ class ServicioAudio(Protocol):
 
     def aplicar(self, cfg: Config) -> None:
         """Cambia opciones en caliente (modo, motor, dispositivos, sensibilidad)."""
+        ...
+
+    def reabrir(self, cfg: Config) -> None:
+        """
+        Como aplicar(), pero además vuelve a buscar el micrófono elegido
+        (cfg.microfono) y, si ahora está y se estaba usando otro, lo abre.
+        La ventana lo pide cuando ve que reapareció el micrófono que faltaba.
+        Si ya se usa el elegido, si es "Automático" o si hay una calibración
+        en curso, no reabre nada (no corta el audio). No bloquea.
+        """
         ...
 
     def estado(self) -> Estado:

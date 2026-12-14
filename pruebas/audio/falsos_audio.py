@@ -78,7 +78,7 @@ class PuenteFalso:
         self.cuadros = 0
 
     def arrancar(self):
-        if self.backend.abrir_falla:
+        if self.backend.abrir_falla or self.idx_entrada in self.backend.falla_indices:
             raise RuntimeError("dispositivo ocupado (simulado)")
         self.backend.puentes_abiertos += 1
         self.backend.aperturas.append((self.idx_entrada, self.idx_salida))
@@ -160,7 +160,15 @@ class GrabacionFalsa:
 
 class BackendFalso:
     def __init__(self, con_cable=True, desconectar_mic_tras=None, abrir_falla=False,
-                 pred_mic=NVIDIA_MIC, segundos_por_cuadro_grabacion=0.001):
+                 pred_mic=NVIDIA_MIC, segundos_por_cuadro_grabacion=0.001,
+                 ausentes=(), ausentes_hasta=None):
+        """`ausentes`: nombres que todavía no están conectados (se puede cambiar
+        el atributo en cualquier momento). Con `ausentes_hasta` (segundos desde
+        que se crea el backend) aparecen solos a ese tiempo, como unos
+        auriculares que Windows muestra unos segundos más tarde."""
+        self.ausentes = set(ausentes)
+        self.falla_indices = set()     # micrófonos que no se pueden abrir (otro programa los usa)
+        self.ausentes_hasta = ausentes_hasta
         self.con_cable = con_cable
         self.desconectar_mic_tras = desconectar_mic_tras
         self.abrir_falla = abrir_falla
@@ -177,6 +185,8 @@ class BackendFalso:
 
     def leer_dispositivos(self, refrescar=True):
         sin = (JABRA_MIC,) if self.mic_desconectado() else ()
+        if self.ausentes_hasta is None or time.monotonic() - self.t0 < self.ausentes_hasta:
+            sin += tuple(self.ausentes)
         return lista_esta_pc(con_cable=self.con_cable, pred_mic=self.pred_mic, sin=sin)
 
     def crear_puente(self, proceso, idx_entrada, idx_salida, silenciar_salida=False):
@@ -192,6 +202,11 @@ def backend_con_cable():
 
 def backend_sin_cable():
     return BackendFalso(con_cable=False)
+
+
+def backend_jabra_tarde():
+    """El Jabra recién aparece a los 1,5 segundos de creado el backend."""
+    return BackendFalso(con_cable=True, ausentes=(JABRA_MIC,), ausentes_hasta=1.5)
 
 
 def backend_desconexion():

@@ -26,7 +26,9 @@ from lepton_supress.contrato import Config
 
 INTERVALO_ESTADO = 0.1        # segundos entre consultas de estado
 # Los dispositivos NO se consultan solos cada tanto (listar tarda): se piden al
-# abrir, al desplegar un selector o con el botón "Actualizar".
+# abrir, al desplegar un selector o con el botón "Actualizar". La única
+# excepción la maneja la ventana: mientras falta el micrófono elegido, la pide
+# cada pocos segundos para volver a él cuando aparezca (ver ventana.py).
 INTERVALO_DISPOSITIVOS: Optional[float] = None
 
 MENSAJE_FALLO = ("Hubo un problema al comunicarse con el servicio de audio. "
@@ -83,6 +85,9 @@ class PuenteServicio(QObject):
 
     def aplicar(self, cfg: Config) -> int:
         return self._encolar(("aplicar", replace(cfg)))
+
+    def reabrir(self, cfg: Config) -> int:
+        return self._encolar(("reabrir", replace(cfg)))
 
     def pedir_dispositivos(self) -> int:
         return self._encolar(("listar",))
@@ -146,6 +151,8 @@ class PuenteServicio(QObject):
                     self._llamar("detener", s.detener)
                 elif tipo == "aplicar":
                     self._llamar("aplicar", s.aplicar, pedido[1])
+                elif tipo == "reabrir":
+                    self._llamar("reabrir", s.reabrir, pedido[1])
                 elif tipo == "listar":
                     proximo_disp = time.monotonic()   # forzar consulta ya
                 elif tipo == "calibrar":

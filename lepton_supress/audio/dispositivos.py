@@ -24,7 +24,7 @@ import re
 from dataclasses import dataclass
 from typing import Callable, List, Optional
 
-from lepton_supress.contrato import Dispositivo, Dispositivos
+from lepton_supress.contrato import Dispositivo, Dispositivos, buscar_nombre
 
 # ----------------------------------------------------------------------------
 # PATRONES (único lugar donde se agregan nombres nuevos)
@@ -79,15 +79,6 @@ def _coincide(nombre: str, patrones: List[str]) -> bool:
 def normalizar(nombre: str) -> str:
     """Saca saltos de línea y espacios dobles."""
     return " ".join(str(nombre).split())
-
-
-def _clave_flexible(nombre: str) -> str:
-    """
-    Nombre sin el número que Windows agrega a los USB ('3- Jabra' -> 'Jabra').
-    Ese número puede cambiar si se enchufa en otro puerto; así un micrófono
-    guardado se sigue encontrando.
-    """
-    return re.sub(r"\(\d+-\s*", "(", normalizar(nombre)).lower()
 
 
 def es_cable_virtual(nombre: str) -> bool:
@@ -248,16 +239,20 @@ MENSAJE_SIN_MICROFONO = (
     "volvé a encender la limpieza.")
 
 
+def aviso_microfono_alternativo(pedido: str, en_uso: str) -> str:
+    """Aviso cuando el micrófono elegido no está y se usa otro mientras tanto.
+    La ventana vuelve sola al elegido cuando aparece (ver ventana.py)."""
+    return (f"No encontré tu micrófono «{nombre_corto(pedido)}» (¿está desconectado?). "
+            f"Mientras tanto uso «{nombre_corto(en_uso)}». Cuando lo conectes, "
+            "vuelvo a usarlo solo.")
+
+
 def _buscar(crudos: List[DispositivoCrudo], nombre: str, de_entrada: bool) -> Optional[DispositivoCrudo]:
-    """Busca por nombre exacto; si no, ignorando el número USB de Windows."""
+    """Busca por nombre exacto; si no, ignorando el número USB de Windows
+    (la regla está en contrato.buscar_nombre: la ventana usa la misma)."""
     candidatos = [c for c in crudos if (c.es_microfono if de_entrada else c.es_salida)]
-    buscado = normalizar(nombre)
-    for c in candidatos:
-        if c.nombre == buscado:
-            return c
-    flex = _clave_flexible(buscado)
-    parecidos = [c for c in candidatos if _clave_flexible(c.nombre) == flex]
-    return parecidos[0] if len(parecidos) == 1 else None
+    encontrado = buscar_nombre([c.nombre for c in candidatos], nombre)
+    return next((c for c in candidatos if c.nombre == encontrado), None)
 
 
 def _es_cable_lado_microfono(nombre: str) -> bool:
@@ -348,8 +343,7 @@ def elegir_microfono(crudos: List[DispositivoCrudo], pedido: Optional[str]) -> E
             return Eleccion(encontrado)
         e = _microfono_automatico(mics)
         if e.dispositivo is not None:
-            e.aviso = (f"No encontré el micrófono '{nombre_corto(pedido)}' (¿está "
-                       f"desconectado?). Uso '{nombre_corto(e.dispositivo.nombre)}'.")
+            e.aviso = aviso_microfono_alternativo(pedido, e.dispositivo.nombre)
         return e
     return _microfono_automatico(mics)
 

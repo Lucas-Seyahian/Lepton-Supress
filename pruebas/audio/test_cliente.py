@@ -203,3 +203,18 @@ def test_aviso_llega_al_cliente_y_error_queda_vacio(cliente):
     assert esperar(lambda: c.estado().activo and c.estado().aviso is not None)
     e = c.estado()
     assert "Otro USB" in e.aviso and e.error is None
+
+
+def test_reabrir_pasa_por_el_trabajador(cliente):
+    """El Jabra elegido aparece 1,5 s después de abrir: con reabrir() el
+    trabajador (proceso aparte) se pasa a él."""
+    c = cliente(fabrica_backend=F.backend_jabra_tarde)
+    cfg = Config(microfono=F.JABRA_MIC)
+    c.iniciar(cfg)
+    assert esperar(lambda: c.estado().activo and c.estado().microfono == F.REALTEK_MIC)
+    assert "vuelvo a usarlo solo" in c.estado().aviso
+    time.sleep(1.6)
+    c.reabrir(cfg)
+    assert esperar(lambda: c.estado().microfono == F.JABRA_MIC)
+    e = c.estado()
+    assert e.activo and e.aviso is None and e.error is None

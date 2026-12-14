@@ -334,3 +334,96 @@ def test_aviso_se_limpia_al_aplicar_un_mic_que_existe(cerrar_despues):
     n.aplicar(Config(microfono=F.REALTEK_MIC))
     e = n.foto()
     assert e.activo and e.microfono == F.REALTEK_MIC and e.aviso is None
+
+
+# ---------------------------------------------------------------- volver al micrófono elegido
+def test_mic_elegido_que_aparece_despues_hace_falta_reabrir(cerrar_despues):
+    """El problema reportado: el elegido (Jabra) no estaba al abrir y aparece
+    después. Solo con aplicar() (misma configuración) se sigue con el otro;
+    reabrir() lo toma. La configuración nunca cambia."""
+    n = nucleo(backend=F.BackendFalso(ausentes=(F.JABRA_MIC,)))
+    cerrar_despues(n)
+    cfg = Config(microfono=F.JABRA_MIC)
+    n.iniciar(cfg)
+    e = n.foto()
+    assert e.activo and e.microfono == F.REALTEK_MIC and e.error is None
+    assert "Jabra EVOLVE 20 MS" in e.aviso and "vuelvo a usarlo solo" in e.aviso
+    n.backend.ausentes.clear()                      # se enchufa el Jabra
+    n.aplicar(cfg)
+    assert n.foto().microfono == F.REALTEK_MIC      # aplicar solo no reabre
+    aperturas = len(n.backend.aperturas)
+    n.reabrir(cfg)
+    e = n.foto()
+    assert e.activo and e.microfono == F.JABRA_MIC and e.aviso is None and e.error is None
+    assert len(n.backend.aperturas) == aperturas + 1 and n.backend.aperturas[-1][0] == 27
+    assert n.backend.puentes_abiertos == 1
+    assert n._cfg.microfono == F.JABRA_MIC
+    assert n.segundos_ultima_reapertura is not None and n.segundos_ultima_reapertura < 0.5
+    assert esperar(lambda: abs(caida_db(n) - 6.0) < 0.5)   # sigue limpiando con la misma cadena
+
+
+def test_reabrir_no_corta_si_no_hace_falta(cerrar_despues):
+    """Si ya usa el elegido, con "Automático" o con el micrófono virtual guardado
+    (que nunca se usa como entrada), reabrir() no cierra el audio."""
+    for cfg in (Config(microfono=F.JABRA_MIC), Config(), Config(microfono=F.CABLE_OUT)):
+        n = nucleo()
+        cerrar_despues(n)
+        n.iniciar(cfg)
+        aperturas = len(n.backend.aperturas)
+        n.reabrir(cfg)
+        assert len(n.backend.aperturas) == aperturas, cfg
+        assert n.foto().activo
+
+
+def test_reabrir_sin_estar_activo_solo_guarda(cerrar_despues):
+    n = nucleo(backend=F.BackendFalso(ausentes=(F.JABRA_MIC,)))
+    cerrar_despues(n)
+    n.reabrir(Config(microfono=F.JABRA_MIC))
+    assert not n.foto().activo and n.backend.puentes_abiertos == 0
+
+
+def test_reabrir_si_el_elegido_sigue_sin_estar_sigue_con_el_otro(cerrar_despues):
+    n = nucleo(backend=F.BackendFalso(ausentes=(F.JABRA_MIC,)))
+    cerrar_despues(n)
+    cfg = Config(microfono=F.JABRA_MIC)
+    n.iniciar(cfg)
+    n.reabrir(cfg)
+    e = n.foto()
+    assert e.activo and e.microfono == F.REALTEK_MIC and "vuelvo a usarlo solo" in e.aviso
+    assert n.backend.puentes_abiertos == 1
+
+
+def test_reabrir_espera_a_que_termine_la_calibracion(cerrar_despues):
+    n = nucleo(backend=F.BackendFalso(ausentes=(F.JABRA_MIC,)))
+    n.backend.segundos_por_cuadro_grabacion = 0.01
+    cerrar_despues(n)
+    cfg = Config(microfono=F.JABRA_MIC)
+    n.iniciar(cfg)
+    n.calibrar(cfg, 1.5, 9)
+    assert esperar(lambda: n._calibrando)
+    n.backend.ausentes.clear()
+    aperturas = len(n.backend.aperturas)
+    n.reabrir(cfg)                                   # durante la calibración: no
+    assert len(n.backend.aperturas) == aperturas and n.foto().microfono == F.REALTEK_MIC
+    assert esperar(lambda: any(m[0] == "calib_fin" for m in n.mensajes), 10)
+    fin = [m for m in n.mensajes if m[0] == "calib_fin"][0]
+    assert fin[3] is None                            # la calibración no se cortó
+    n.reabrir(cfg)                                   # ya terminó: ahora sí
+    assert n.foto().microfono == F.JABRA_MIC
+
+
+def test_reabrir_si_el_elegido_no_se_puede_abrir_sigue_con_el_otro(cerrar_despues):
+    """El elegido aparece pero otro programa lo tiene tomado: no se deja la
+    llamada muda, se sigue con el que estaba y se avisa."""
+    n = nucleo(backend=F.BackendFalso(ausentes=(F.JABRA_MIC,)))
+    cerrar_despues(n)
+    cfg = Config(microfono=F.JABRA_MIC)
+    n.iniciar(cfg)
+    n.backend.ausentes.clear()
+    n.backend.falla_indices.add(27)
+    n.reabrir(cfg)
+    e = n.foto()
+    assert e.activo and e.error is None and e.microfono == F.REALTEK_MIC
+    assert "No pude abrir tu micrófono «Jabra EVOLVE 20 MS»" in e.aviso
+    assert n.backend.puentes_abiertos == 1
+    assert esperar(lambda: abs(caida_db(n) - 6.0) < 0.5)

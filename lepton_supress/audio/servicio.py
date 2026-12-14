@@ -26,10 +26,11 @@ from typing import Callable, Optional
 import numpy as np
 
 from lepton_supress.contrato import (FRAME, MODO_RUIDO, MOTOR_CALIDAD, SAMPLE_RATE, Config,
-                                     Estado)
+                                     Estado, buscar_nombre)
 from lepton_supress.audio import rendimiento
 from lepton_supress.audio.cadena import ProcesadorSeguro
-from lepton_supress.audio.dispositivos import elegir_microfono, elegir_salida, nombre_corto
+from lepton_supress.audio.dispositivos import (elegir_microfono, elegir_salida, es_cable_virtual,
+                                               nombre_corto)
 
 # Si el micrófono o la salida no entregan audio durante este tiempo, se da
 # por desconectado. Al arrancar se espera un poco más.
@@ -50,6 +51,14 @@ MENSAJE_LENTO_OTRO = ("Esta computadora no llega a tiempo con la limpieza. Cerr�
 MENSAJE_FALLA_CADENA = ("La limpieza tuvo un problema. Tu voz está pasando SIN "
                         "limpiar para que la llamada no se corte. Probá apagar y "
                         "volver a encender.")
+
+
+_DE_LA_CONFIG = object()    # _abrir_puente: usar el micrófono de la configuración
+
+
+def aviso_no_se_pudo_abrir(elegido: str, en_uso: str) -> str:
+    return (f"No pude abrir tu micrófono «{nombre_corto(elegido)}» (¿lo está usando otro "
+            f"programa?). Sigo con «{nombre_corto(en_uso)}».")
 
 
 def _abrir_error(e: Exception) -> str:
@@ -94,6 +103,7 @@ class NucleoServicio:
         self._hilo_calibracion: Optional[threading.Thread] = None
         # mediciones internas (para pruebas y diagnóstico)
         self.t_ultima_instalacion: Optional[float] = None
+        self.segundos_ultima_reapertura: Optional[float] = None
         self.ultimo_error_tecnico: Optional[str] = None
 
     # ================================================================ órdenes
@@ -127,6 +137,23 @@ class NucleoServicio:
             self._error_carga = None
 
     def aplicar(self, cfg: Config) -> None:
+        self._aplicar(cfg, reabrir=False)
+
+    def reabrir(self, cfg: Config) -> None:
+        """Como aplicar(), pero si se está usando otro micrófono distinto del
+        elegido (porque no estaba al abrir), vuelve a abrir para tomar el
+        elegido. La ventana lo pide cuando ve que el elegido reapareció."""
+        self._aplicar(cfg, reabrir=True)
+
+    def _usa_el_elegido(self) -> bool:
+        """¿El micrófono abierto es el que pide la configuración?"""
+        if self._microfono is None or not self._cfg.microfono:
+            return True        # "Automático": no hay un elegido al que volver
+        if es_cable_virtual(self._cfg.microfono):
+            return True        # el micrófono virtual nunca se usa como entrada
+        return buscar_nombre([self._microfono.nombre], self._cfg.microfono) is not None
+
+    def _aplicar(self, cfg: Config, reabrir: bool) -> None:
         with self._candado:
             if self._cerrado:
                 return
@@ -134,21 +161,39 @@ class NucleoServicio:
             if not self._activo:
                 return
             cambia_disp = (cfg.microfono != viejo.microfono or cfg.salida != viejo.salida)
+            volviendo = False       # volver al elegido sin que cambie la configuración
+            if reabrir and not cambia_disp:
+                # Reabrir corta el audio un instante: solo si hace falta. Durante
+                # una calibración no (refrescar la lista de Windows la cortaría).
+                volviendo = cambia_disp = not self._usa_el_elegido() and not self._calibrando
+            t_corte = time.monotonic()
             cambia_cadena = (cfg.modo != viejo.modo or cfg.motor != viejo.motor
                              or cfg.nivel_voz_dbfs != viejo.nivel_voz_dbfs
                              or cfg.sensibilidad_db != viejo.sensibilidad_db)
             if cambia_disp:
                 # Primero se cierra (para poder refrescar la lista de Windows y
                 # ver dispositivos recién enchufados) y se vuelve a abrir.
+                anterior = self._microfono
                 self._cerrar_puente()
                 self._aviso = None
                 if not self._abrir_puente(refrescar=True):
+                    if (volviendo and anterior is not None
+                            and self._abrir_puente(refrescar=True, microfono=anterior.nombre)):
+                        # El elegido está pero no se pudo abrir (por ejemplo, otro
+                        # programa lo usa en modo exclusivo): se sigue con el que
+                        # estaba, para no dejar la llamada muda.
+                        self._error_fatal = None
+                        self._aviso = aviso_no_se_pudo_abrir(cfg.microfono, anterior.nombre)
+                        self._procesador.pedir_reinicio()
+                        return
                     self._activo = False
                     self._cargando = False
                     self._generacion += 1
                     self._procesador = None
                     return
                 self._procesador.pedir_reinicio()
+                # Cuánto estuvo cerrado el audio (cerrar, releer la lista, abrir).
+                self.segundos_ultima_reapertura = time.monotonic() - t_corte
             if cambia_cadena:
                 self._lanzar_carga(self._cfg)
 
@@ -162,14 +207,16 @@ class NucleoServicio:
             h.join(timeout=3)
 
     # ================================================================ puente
-    def _abrir_puente(self, refrescar: bool) -> bool:
-        """Elige dispositivos y abre el puente. False (con _error_fatal) si no se pudo."""
+    def _abrir_puente(self, refrescar: bool, microfono=_DE_LA_CONFIG) -> bool:
+        """Elige dispositivos y abre el puente. False (con _error_fatal) si no se pudo.
+        `microfono`: pedir este en vez del de la configuración."""
         try:
             crudos = self.backend.leer_dispositivos(refrescar)
         except Exception as e:  # noqa: BLE001
             self._error_fatal = f"No pude leer los dispositivos de audio de Windows. ({e})"
             return False
-        mic = elegir_microfono(crudos, self._cfg.microfono)
+        mic = elegir_microfono(crudos, self._cfg.microfono if microfono is _DE_LA_CONFIG
+                               else microfono)
         sal = elegir_salida(crudos, self._cfg.salida)
         if mic.error or sal.error:
             self._error_fatal = mic.error or sal.error

@@ -19,12 +19,23 @@ no se muestra. Como al prender la PC el sonido puede tardar en aparecer, si
 falta el micrófono o el micrófono virtual (o el servicio no logra arrancar) se
 reintenta en silencio cada pocos segundos durante hasta un minuto antes de
 mostrar el problema. Es la ÚNICA excepción a "nunca se reintenta solo".
+En esa espera también se espera al micrófono elegido (por ejemplo unos
+auriculares USB o Bluetooth que Windows muestra unos segundos más tarde); si
+no aparece a tiempo, se arranca con otro y se avisa con un globo.
+
+Volver solo al micrófono elegido: si el servicio anda con otro micrófono
+porque el elegido no estaba conectado al abrirlo, la ventana pide la lista de
+dispositivos cada pocos segundos (solo mientras dure eso) y, cuando el elegido
+aparece, le pide al servicio reabrir() para pasarse a él. No se hace durante
+una calibración ni con la prueba "escucharme" (se espera a que terminen). La
+elección guardada (Config.microfono) nunca se cambia sola.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from dataclasses import replace
 from typing import Optional
@@ -39,7 +50,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFrame,
 from lepton_supress import contrato
 from lepton_supress.contrato import (MODO_APAGADO, MODO_RUIDO, MODO_RUIDO_Y_VOCES,
                                      MOTOR_CALIDAD, MOTOR_LIVIANO, NOMBRE_APP,
-                                     Config, Dispositivos, Estado)
+                                     Config, Dispositivo, Dispositivos, Estado)
 from lepton_supress.ui import estilo, inicio_windows, renombrar
 from lepton_supress.ui.ayuda import DialogoAyuda, PanelConexion
 from lepton_supress.ui.calibracion import SEGUNDOS, AsistenteCalibracion
@@ -109,6 +120,18 @@ GLOBO_SIN_CABLE = ("Falta instalar el micrófono virtual. Abrí Lepton Supress "
                    "para ver cómo.")
 GLOBO_SIN_MICROFONO = ("No encontré ningún micrófono. Conectá uno y abrí "
                        "Lepton Supress.")
+
+# Volver solo al micrófono elegido. Listar los dispositivos tarda unos 20 a
+# 35 ms (medido en la PC de desarrollo) y se hace en el hilo del puente, así
+# que cada 4 s no se nota ni en la ventana ni en los medidores.
+INTERVALO_BUSCAR_MICROFONO = 4.0
+# Si el servicio no logra pasarse al elegido aunque la lista lo muestre, se
+# reintenta hasta esta cantidad de veces por cada lista distinta (cada intento
+# corta el audio un instante; así no se corta una y otra vez).
+INTENTOS_VOLVER = 3
+GLOBO_OTRO_MICROFONO_TITULO = "Lepton Supress está usando otro micrófono"
+GLOBO_OTRO_MICROFONO = ("No encontré tu micrófono «{elegido}». Mientras tanto uso "
+                        "«{en_uso}». Cuando lo conectes, vuelvo a usarlo solo.")
 
 # Cartel para ponerle «Lepton Supress» al micrófono virtual.
 RENOMBRAR_TITULO = "El micrófono virtual todavía se llama «{actual}»."
@@ -183,6 +206,17 @@ def calcular_situacion(encendido: bool, andando: bool, e: Optional[Estado]) -> s
     return "preparando"   # se pidió y todavía no arrancó
 
 
+def nombre_visible(nombre: str) -> str:
+    """Nombre corto de un micrófono que no está en la lista (para los avisos):
+    lo de adentro del paréntesis, sin el número que Windows les pone a los USB.
+    'Micrófono de auriculares (3- Jabra EVOLVE 20)' -> 'Jabra EVOLVE 20'."""
+    nombre = " ".join(str(nombre).split())
+    m = re.match(r"^.*?\((.*)\)\s*$", nombre)
+    if not m:
+        return nombre
+    return re.sub(r"^\d+-\s*", "", m.group(1)).strip() or nombre
+
+
 def _numero(x: float, decimales: int = 1) -> str:
     """Número con coma decimal, como se escribe en Argentina."""
     return f"{x:.{decimales}f}".replace(".", ",")
@@ -209,7 +243,8 @@ class VentanaPrincipal(QWidget):
                  intervalo_dispositivos: Optional[float] = None,
                  demostracion: bool = False, arranque_bandeja: bool = False,
                  segundos_espera_inicio: float = SEGUNDOS_ESPERA_INICIO,
-                 pausa_reintento: float = PAUSA_REINTENTO):
+                 pausa_reintento: float = PAUSA_REINTENTO,
+                 intervalo_buscar_microfono: float = INTERVALO_BUSCAR_MICROFONO):
         super().__init__()
         # Demostración (--simulado): cartel permanente y título distinto, para
         # que nadie la confunda con la app real.
@@ -248,6 +283,16 @@ class VentanaPrincipal(QWidget):
         self._temporizador_reintento = QTimer(self)
         self._temporizador_reintento.setSingleShot(True)
         self._temporizador_reintento.timeout.connect(self._reintentar_en_silencio)
+
+        # Volver solo al micrófono elegido (ver el comentario del principio).
+        self._numero_estado = 0          # número de pedido de la última foto aceptada
+        self._minimo_revision = 0        # fotos anteriores a este pedido no sirven para decidir
+        self._volver_firma = None        # lista de micrófonos del último intento de volver
+        self._volver_intentos = 0
+        self._globo_otro_pendiente = False   # arranque con Windows sin el elegido: avisar
+        self._temporizador_volver = QTimer(self)
+        self._temporizador_volver.setInterval(int(intervalo_buscar_microfono * 1000))
+        self._temporizador_volver.timeout.connect(self.actualizar_dispositivos)
 
         # Ponerle «Lepton Supress» al micrófono virtual (solo con el clic del usuario).
         self.renombrador = renombrar.Renombrador(self)
@@ -899,6 +944,7 @@ class VentanaPrincipal(QWidget):
         if self.dialogo_probar is not None:
             self.dialogo_probar.deleteLater()
         self.dialogo_probar = None
+        self._vigilar_microfono_elegido()     # si se esperaba a que termine
 
     def dejar_de_escucharme(self) -> None:
         """Sale del modo prueba: la salida vuelve a "Automático"."""
@@ -1025,7 +1071,8 @@ class VentanaPrincipal(QWidget):
     def _guardar_y_aplicar(self) -> None:
         self._guardar()
         if self.andando:
-            self.puente.aplicar(self.cfg_servicio())
+            # Hasta que llegue una foto posterior, no se sabe qué micrófono usa.
+            self._minimo_revision = self.puente.aplicar(self.cfg_servicio())
 
     # ==================================================================
     # Calibración
@@ -1049,6 +1096,7 @@ class VentanaPrincipal(QWidget):
             self.asistente.deleteLater()
         self.asistente = None
         self.boton_calibrar.setEnabled(True)
+        self._vigilar_microfono_elegido()     # si se esperaba a que termine
 
     def _al_calibrado(self, nivel: float) -> None:
         self.cfg.nivel_voz_dbfs = float(nivel)
@@ -1082,6 +1130,7 @@ class VentanaPrincipal(QWidget):
         if self._saliendo or numero < self._minimo_estado:
             return     # foto vieja, anterior al último pedido
         self.estado = e
+        self._numero_estado = numero
         if self.andando and e.error and not e.activo and not e.cargando:
             self.andando = False      # el servicio se detuvo solo
             if self.arranque_bandeja and self._en_espera_inicio():
@@ -1091,6 +1140,7 @@ class VentanaPrincipal(QWidget):
         elif e.activo and self._reintento_de == "servicio":
             self._dejar_de_buscar()
         self._actualizar_situacion()
+        self._vigilar_microfono_elegido()
         activo = e.activo and self.andando
         # Los medidores se mueven siempre que pasa audio (también apagado).
         if activo:
@@ -1128,6 +1178,73 @@ class VentanaPrincipal(QWidget):
         self._llenar_salidas()
         self._bandeja_microfonos()
         self._reacomodar()
+        self._intentar_volver()
+
+    # ------------------------------------------------------------------
+    # Volver solo al micrófono elegido
+    # ------------------------------------------------------------------
+    def _elegido_a_buscar(self) -> Optional[str]:
+        """El micrófono elegido a mano, o None si es "Automático" (o si por una
+        configuración vieja es el micrófono virtual, que nunca se usa)."""
+        nombre = self.cfg.microfono
+        if not nombre or es_cable(Dispositivo(nombre, nombre)):
+            return None
+        return nombre
+
+    def _elegido_en_lista(self) -> bool:
+        """¿La última lista de dispositivos muestra el micrófono elegido?"""
+        nombre = self._elegido_a_buscar()
+        return nombre is not None and contrato.buscar_nombre(
+            [m.nombre for m in self._microfonos_reales()], nombre) is not None
+
+    def usando_otro_microfono(self) -> bool:
+        """¿El servicio anda con otro micrófono porque el elegido no estaba
+        conectado al abrirlo? (Según una foto de estado posterior al último pedido.)"""
+        elegido = self._elegido_a_buscar()
+        e = self.estado
+        if (elegido is None or not self.andando or e is None or not e.activo
+                or not e.microfono or self._numero_estado < self._minimo_revision):
+            return False
+        return contrato.buscar_nombre([e.microfono], elegido) is None
+
+    def _volver_en_espera(self) -> bool:
+        """Durante una calibración o la prueba "escucharme" no se cambia de micrófono."""
+        return (self.asistente is not None or self.dialogo_probar is not None
+                or self.modo_prueba)
+
+    def _vigilar_microfono_elegido(self) -> None:
+        """Prende o apaga la revisión periódica de la lista (y el globo del arranque)."""
+        if self._saliendo or self._numero_estado < self._minimo_revision:
+            return      # todavía no se sabe qué micrófono quedó en uso
+        otro = self.usando_otro_microfono()
+        if self._globo_otro_pendiente and self.estado is not None and self.estado.activo:
+            self._globo_otro_pendiente = False
+            if otro:
+                self._globo(GLOBO_OTRO_MICROFONO_TITULO, GLOBO_OTRO_MICROFONO.format(
+                    elegido=nombre_visible(self.cfg.microfono),
+                    en_uso=self.microfono_en_uso() or nombre_visible(self.estado.microfono)),
+                    problema=False)
+        if otro and not self._volver_en_espera():
+            if not self._temporizador_volver.isActive():
+                self._temporizador_volver.start()
+        else:
+            self._temporizador_volver.stop()
+        if not otro:
+            self._volver_firma = None
+            self._volver_intentos = 0
+
+    def _intentar_volver(self) -> None:
+        """Con una lista nueva: si el elegido apareció, se le pide al servicio pasarse a él."""
+        if (self._saliendo or not self.usando_otro_microfono() or self._volver_en_espera()
+                or not self._elegido_en_lista()):
+            return
+        firma = tuple(sorted(m.nombre for m in self._microfonos_reales()))
+        if firma != self._volver_firma:
+            self._volver_firma, self._volver_intentos = firma, 0
+        if self._volver_intentos >= INTENTOS_VOLVER:
+            return
+        self._volver_intentos += 1
+        self._minimo_revision = self.puente.reabrir(self.cfg_servicio())
 
     # ------------------------------------------------------------------
     # Arranque con Windows: espera silenciosa
@@ -1160,12 +1277,12 @@ class VentanaPrincipal(QWidget):
         elif self._reintento_de == "servicio":
             self.arrancar_servicio()
 
-    def _globo(self, titulo: str, texto: str) -> None:
+    def _globo(self, titulo: str, texto: str, problema: bool = True) -> None:
         """Globo de la bandeja, solo si la ventana no está a la vista (una vez por texto)."""
         if self.bandeja is None or self.isVisible() or texto == self._ultimo_globo:
             return
         self._ultimo_globo = texto
-        self.bandeja.mensaje(titulo, texto, problema=True)
+        self.bandeja.mensaje(titulo, texto, problema=problema)
 
     def _reacomodar(self) -> None:
         """Ajusta paneles, interruptor y servicio según dispositivos y salida."""
@@ -1173,17 +1290,24 @@ class VentanaPrincipal(QWidget):
         if d is None:
             return
         if self.arranque_bandeja and not self._ya_arranco:
-            listos = bool(self.puede_funcionar) and bool(self._microfonos_reales())
+            hay_sonido = bool(self.puede_funcionar) and bool(self._microfonos_reales())
+            # También se espera al micrófono elegido (si no es "Automático"):
+            # auriculares USB o Bluetooth aparecen unos segundos más tarde.
+            falta_elegido = self._elegido_a_buscar() is not None and not self._elegido_en_lista()
+            listos = hay_sonido and not falta_elegido
             if not listos and self._en_espera_inicio():
                 self._programar_reintento("dispositivos")
                 self._actualizar_situacion()
                 return
             if self._reintento_de == "dispositivos":
                 self._dejar_de_buscar()
-            if not listos and not self._globo_inicio_mostrado:
+            if not hay_sonido and not self._globo_inicio_mostrado:
                 self._globo_inicio_mostrado = True
                 self._globo(GLOBO_PROBLEMA, GLOBO_SIN_CABLE if not self.puede_funcionar
                             else GLOBO_SIN_MICROFONO)
+            elif falta_elegido:
+                # Se arranca con otro; el globo sale cuando el servicio diga cuál usa.
+                self._globo_otro_pendiente = True
         falta = not d.hay_cable_virtual
         prueba = self.modo_prueba
         nombre_virtual = getattr(d, "nombre_microfono_virtual", None)
@@ -1414,6 +1538,7 @@ class VentanaPrincipal(QWidget):
         self._saliendo = True
         self._temporizador_sens.stop()
         self._temporizador_reintento.stop()
+        self._temporizador_volver.stop()
         if self.asistente is not None:
             self.asistente.grabando = False
             self.asistente.done(0)

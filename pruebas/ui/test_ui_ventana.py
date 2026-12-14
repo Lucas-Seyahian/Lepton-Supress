@@ -400,7 +400,7 @@ def test_aviso_del_servicio_se_muestra_y_se_va(crear_ventana, ruta_cfg):
     v.show()
     v.encender()
     assert esperar(lambda: visible(v, v.aviso_info))
-    assert "No encontré el micrófono" in v.aviso_info.texto.text()
+    assert "No encontré tu micrófono" in v.aviso_info.texto.text()
     assert v.aviso_info.tipo == "info"              # menos alarmante que un error
     assert esperar(lambda: v.situacion == "limpiando")   # sigue funcionando
     assert not visible(v, v.aviso_error)

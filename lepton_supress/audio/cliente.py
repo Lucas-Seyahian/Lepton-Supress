@@ -5,7 +5,7 @@ Cumple `contrato.ServicioAudio`. Por dentro lanza un PROCESO APARTE (el
 trabajador, ver trabajador.py) que es el que abre el micrófono, limpia y
 entrega la voz. La ventana nunca espera al audio:
 
-  - iniciar / detener / aplicar / calibrar / cerrar mandan una orden por la
+  - iniciar / detener / aplicar / reabrir / calibrar / cerrar mandan una orden por la
     tubería y vuelven enseguida.
   - estado() devuelve la última foto que mandó el trabajador (unas 10 por
     segundo). No bloquea.
@@ -136,6 +136,10 @@ class ClienteServicio:
     def aplicar(self, cfg: Config) -> None:
         if self._vivo():
             self._enviar(("aplicar", asdict(cfg)))
+
+    def reabrir(self, cfg: Config) -> None:
+        if self._vivo():
+            self._enviar(("reabrir", asdict(cfg)))
 
     def estado(self) -> Estado:
         with self._candado:
