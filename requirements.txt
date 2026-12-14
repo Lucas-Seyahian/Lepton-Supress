@@ -31,6 +31,7 @@ numpy==1.26.4
 packaging==23.2
 pillow==13.0.0
 pluggy==1.7.0
+pyaudiowpatch==0.2.12.9
 pycparser==3.12
 pygments==2.21.0
 pyparsing==3.3.3
