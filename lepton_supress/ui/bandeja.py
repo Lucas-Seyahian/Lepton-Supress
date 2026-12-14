@@ -4,6 +4,7 @@
 Menú (clic derecho):
     Abrir Lepton Supress
     Limpiar mi micrófono            (tildable)
+    Limpiar lo que escucho          (tildable; lo que llega de la llamada)
     Micrófono  >  Automático (el que usa Windows) / cada micrófono real /
                   Actualizar lista
     Qué limpiar  >  Solo ruido / Ruido y voces de fondo
@@ -51,6 +52,7 @@ class Bandeja(QObject):
 
     pedir_abrir = Signal()
     pedir_alternar = Signal()
+    pedir_alternar_llamada = Signal()   # "Limpiar lo que escucho"
     pedir_microfono = Signal(object)    # nombre del micrófono, o None = Automático
     pedir_actualizar = Signal()         # volver a buscar micrófonos
     pedir_modo = Signal(str)            # MODO_RUIDO o MODO_RUIDO_Y_VOCES
@@ -70,6 +72,9 @@ class Bandeja(QObject):
         self.accion_alternar = QAction("Limpiar mi micrófono", self.menu)
         self.accion_alternar.setCheckable(True)
         self.accion_alternar.triggered.connect(lambda _c: self.pedir_alternar.emit())
+        self.accion_llamada = QAction("Limpiar lo que escucho", self.menu)
+        self.accion_llamada.setCheckable(True)
+        self.accion_llamada.triggered.connect(lambda _c: self.pedir_alternar_llamada.emit())
 
         # Submenú Micrófono (se rearma cuando llega la lista).
         self.menu_microfono = QMenu("Micrófono", self.menu)
@@ -119,6 +124,7 @@ class Bandeja(QObject):
         self.variante = "apagado"
         self.poner_microfonos([], None)
         self.poner_situacion("apagado", False)
+        self.poner_llamada(False, visible=False)
 
     # ------------------------------------------------------------------
     def _activado(self, motivo) -> None:
@@ -155,6 +161,15 @@ class Bandeja(QObject):
         self.icono.setToolTip(tip)
         self.accion_alternar.setChecked(bool(encendido))
         self.accion_alternar.setEnabled(bool(puede_encender) or bool(encendido))
+
+    def poner_llamada(self, prendido: bool, visible: bool = True) -> None:
+        """Tilde de "Limpiar lo que escucho" (fuera del menú si la app no tiene esa función)."""
+        esta = self.accion_llamada in self.menu.actions()
+        if visible and not esta:
+            self.menu.insertAction(self.menu_microfono.menuAction(), self.accion_llamada)
+        elif not visible and esta:
+            self.menu.removeAction(self.accion_llamada)
+        self.accion_llamada.setChecked(bool(prendido))
 
     def poner_modo(self, modo: str) -> None:
         (self.accion_voces if modo == MODO_RUIDO_Y_VOCES else self.accion_ruido).setChecked(True)

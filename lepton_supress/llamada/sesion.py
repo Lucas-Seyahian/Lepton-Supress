@@ -1,9 +1,9 @@
 """
-Sesión de la prueba "limpiar lo que escucho": junta el camino del audio
-(camino.py), el silencio del parlante de paso (silencio.py) y el informe.
+Sesión de "Limpiar lo que escucho": junta el camino del audio (camino.py), el
+silencio del parlante de paso (silencio.py) y el informe.
 
-La ventana habla solo con esta clase. No depende de Qt: se prueba entera con
-un backend de audio falso y una API de volumen falsa.
+La usa el proceso de la llamada (trabajador.py). No depende de Qt: se prueba
+entera con un backend de audio falso y una API de volumen falsa.
 """
 
 from __future__ import annotations
@@ -42,6 +42,28 @@ def aviso_es_predeterminada(nombre_corto: str) -> str:
             "programas también van a pasar por acá y los vas a escuchar en los auriculares.")
 
 
+def leer_salidas(backend, api_volumen, refrescar: bool = True,
+                 anotar: Optional[Callable[[str], None]] = None) -> List[Salida]:
+    """Lista de salidas con el tipo que dice Windows. SOLO LEE (no silencia ni abre nada)."""
+    salidas = backend.listar_salidas(refrescar)
+    leer = getattr(api_volumen, "propiedades", None)
+    if leer is None:
+        return salidas
+    try:
+        props = leer()
+    except Exception as e:  # noqa: BLE001
+        if anotar:
+            anotar(f"No se pudo leer el tipo de las salidas: {type(e).__name__}: {e}")
+        return salidas
+    por_nombre = {normalizar(n).lower(): p for n, p in props.items()}
+    for s in salidas:
+        p = por_nombre.get(normalizar(s.nombre).lower())
+        if p is not None:
+            s.tipo = TipoSalida(forma=p.get("forma"), interna=p.get("interna"),
+                                bus=p.get("bus"), adaptador=p.get("adaptador"))
+    return salidas
+
+
 class SesionLlamada:
     def __init__(self, backend, api_volumen: Optional[ApiVolumen],
                  fabrica_cadena: Optional[Callable] = None, ruta_marca: Optional[str] = None,
@@ -70,29 +92,11 @@ class SesionLlamada:
     def actualizar_salidas(self) -> List[Salida]:
         refrescar = not self.camino.activo
         try:
-            self.salidas = self.backend.listar_salidas(refrescar)
+            self.salidas = leer_salidas(self.backend, self.api_volumen, refrescar, self.anotar)
         except Exception as e:  # noqa: BLE001
             self.anotar(f"No se pudo leer la lista de dispositivos: {type(e).__name__}: {e}")
             raise
-        self._agregar_tipos()
         return self.salidas
-
-    def _agregar_tipos(self) -> None:
-        """Le pregunta a Windows (solo lectura) qué tipo de aparato es cada salida."""
-        leer = getattr(self.api_volumen, "propiedades", None)
-        if leer is None:
-            return
-        try:
-            props = leer()
-        except Exception as e:  # noqa: BLE001
-            self.anotar(f"No se pudo leer el tipo de las salidas: {type(e).__name__}: {e}")
-            return
-        por_nombre = {normalizar(n).lower(): p for n, p in props.items()}
-        for s in self.salidas:
-            p = por_nombre.get(normalizar(s.nombre).lower())
-            if p is not None:
-                s.tipo = TipoSalida(forma=p.get("forma"), interna=p.get("interna"),
-                                    bus=p.get("bus"), adaptador=p.get("adaptador"))
 
     def opciones_paso(self) -> List[Salida]:
         return salidas_para_paso(self.salidas)
@@ -189,7 +193,7 @@ class SesionLlamada:
         return None
 
     def cerrar(self) -> Optional[str]:
-        aviso = self.apagar("Ventana cerrada.")
+        aviso = self.apagar("Cerrado.")
         try:
             self.backend.cerrar()
         except Exception:
@@ -313,8 +317,9 @@ class SesionLlamada:
             datos["Rendimiento del proceso"] = dict(self.info_proceso)
         return datos
 
-    def guardar_informe(self, carpeta: Optional[str] = None) -> str:
-        texto = informe.armar_texto(self.datos_informe(), list(self.eventos))
-        ruta = informe.guardar(texto, carpeta)
-        self.anotar("Informe guardado.")
-        return ruta
+    def texto_informe(self) -> str:
+        return informe.armar_texto(self.datos_informe(), list(self.eventos))
+
+    def guardar_informe(self, ruta: Optional[str] = None) -> str:
+        """Deja el último informe (lo lee el Diagnóstico). Devuelve la ruta."""
+        return informe.guardar_ultimo(self.texto_informe(), ruta)

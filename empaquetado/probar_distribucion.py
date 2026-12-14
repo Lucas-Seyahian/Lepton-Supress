@@ -143,6 +143,9 @@ def entorno_limpio(tmp: Path, **extra):
     env["QT_QPA_PLATFORM"] = "offscreen"        # nunca ventanas en el escritorio
     env["LEPTON_SUPRESS_CANAL"] = CANAL         # no choca con una Lepton Supress abierta de verdad
     env["LEPTON_SUPRESS_REGISTRO_PRUEBAS"] = CLAVE_PRUEBAS   # el inicio automático no va a la clave Run real
+    # "Limpiar lo que escucho" de la app abierta en estas pruebas: aparatos y volumen SIMULADOS
+    # (vale solo junto con la variable del registro de pruebas; ver llamada/simulado.py).
+    env["LEPTON_SUPRESS_LLAMADA_PRUEBAS"] = "1"
     env.update(extra)
     assert not any(k.upper().startswith("PYTHON") for k in env)
     return env
@@ -211,7 +214,7 @@ def prueba_portable(tmp: Path, copia: Path):
     for paso in pasos:
         registrar(f"B. sin consola (LeptonSupress.exe): {paso['paso']}", paso["ok"],
                   paso["detalle"] if paso["ok"] else paso["detalle"].strip().splitlines()[-1])
-    registrar("B. sin consola (LeptonSupress.exe): terminó bien", r2.returncode == 0 and len(pasos) == 6,
+    registrar("B. sin consola (LeptonSupress.exe): terminó bien", r2.returncode == 0 and len(pasos) == 8,
               f"código {r2.returncode}")
     if resultado.exists():
         for paso in json.loads(resultado.read_text(encoding="utf-8"))["resultados"]:

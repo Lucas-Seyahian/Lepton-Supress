@@ -24,6 +24,10 @@ ADVERTENCIA = ("Usá auriculares: con parlantes se produce acople (un pitido).")
 SIN_SALIDAS = ("No encontramos auriculares ni parlantes. Conectá tus "
                "auriculares y volvé a intentar.")
 BOTON_ACEPTAR = "Empezar a escucharme"
+# Si "Limpiar lo que escucho" está prendido, su parlante de paso no se ofrece
+# (está silenciado y por ahí llega la llamada).
+NOTA_PASO = ("«{nombre}» no aparece porque es el parlante de paso de «Limpiar lo que "
+             "escucho».")
 ANCHO = 440
 
 
@@ -48,7 +52,7 @@ class DialogoProbar(QDialog):
     """Elegir la salida para el modo prueba. `salida_elegida` queda al aceptar."""
 
     def __init__(self, dispositivos: Optional[Dispositivos],
-                 parent: Optional[QWidget] = None):
+                 parent: Optional[QWidget] = None, excluir: Optional[str] = None):
         super().__init__(parent)
         self.setWindowTitle(f"{TITULO} - Lepton Supress")
         self.setFixedWidth(ANCHO)
@@ -77,6 +81,16 @@ class DialogoProbar(QDialog):
         self.grupo = QButtonGroup(self)
         self.opciones = []
         lista = salidas_reales(dispositivos)
+        self.nota_paso = None
+        if excluir:
+            from lepton_supress.contrato import buscar_nombre
+            quitar = buscar_nombre([d.nombre for d in lista], excluir)
+            if quitar is not None:
+                corto = next((d.nombre_corto or d.nombre for d in lista if d.nombre == quitar), quitar)
+                lista = [d for d in lista if d.nombre != quitar]
+                self.nota_paso = QLabel(NOTA_PASO.format(nombre=corto))
+                self.nota_paso.setWordWrap(True)
+                self.nota_paso.setObjectName("suave")
         for disp in lista:
             texto = disp.nombre_corto or disp.nombre
             if disp.virtual_de_terceros:
@@ -91,6 +105,8 @@ class DialogoProbar(QDialog):
             vacio = QLabel(SIN_SALIDAS)
             vacio.setWordWrap(True)
             capa.addWidget(vacio)
+        if self.nota_paso is not None:
+            capa.addWidget(self.nota_paso)
 
         fila = QHBoxLayout()
         fila.addStretch(1)

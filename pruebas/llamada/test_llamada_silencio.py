@@ -106,3 +106,19 @@ def test_cambiar_de_dispositivo_restaura_el_anterior(marca):
     assert api.estados == {REALTEK: False, JABRA: True}
     g.restaurar()
     assert api.estados == {REALTEK: False, JABRA: False}
+
+
+def test_marca_de_la_version_de_prueba_tambien_se_restaura(appdata_temporal):
+    """La versión de prueba dejaba la marca en prueba_llamada\\: la app nueva también la mira."""
+    from lepton_supress.llamada.silencio import ruta_marca_por_defecto, ruta_marca_vieja
+    vieja = ruta_marca_vieja()
+    os.makedirs(os.path.dirname(vieja), exist_ok=True)
+    with open(vieja, "w", encoding="utf-8") as f:
+        json.dump({"nombre": REALTEK, "estaba_silenciado": False}, f)
+    api = ApiVolumenFalsa({REALTEK: True})
+    g = GuardiaSilencio(api)
+    assert g.ruta_marca == ruta_marca_por_defecto()
+    assert os.path.dirname(g.ruta_marca).endswith(os.path.join("LeptonSupress", "llamada"))
+    msg = g.restaurar_pendiente()
+    assert msg and "Lepton Supress se cerró sin avisar" in msg
+    assert api.estados[REALTEK] is False and not os.path.exists(vieja)

@@ -9,7 +9,9 @@ Diagnóstico de audio de Lepton Supress (para soporte en la oficina).
 
 Qué hace:
   1) Muestra los micrófonos y salidas que ve Windows (WASAPI) y cuáles
-     elegiría la app sola.
+     elegiría la app sola. También la parte de "Limpiar lo que escucho": las
+     salidas con su tipo, la sugerencia, lo elegido y el último informe (todo
+     SOLO LEYENDO: no silencia ni abre ningún aparato).
   2) (Opcional) Mide los motores "calidad" y "liviano" DENTRO del proceso de
      audio de verdad, a ritmo real (un cuadro cada 10 ms, ~10 s por motor),
      sin abrir micrófono ni salida. Muestra mediana, p99, máximo y % de
@@ -78,6 +80,37 @@ def medir_motores(segundos: float = 10.0, motores=("calidad", "liviano")) -> int
     return codigo
 
 
+def seccion_llamada() -> str:
+    """Texto de "Limpiar lo que escucho" para el Diagnóstico. SOLO LEE."""
+    from lepton_supress.contrato import cargar_config
+    from lepton_supress.llamada import informe
+    salidas, error = [], None
+    backend = None
+    try:
+        from lepton_supress.llamada.backend_wasapi import BackendWasapi
+        from lepton_supress.llamada.sesion import leer_salidas
+        backend = BackendWasapi()
+        try:
+            from lepton_supress.llamada.silencio import ApiVolumenWindows
+            api = ApiVolumenWindows()
+        except Exception:  # noqa: BLE001 - sin el tipo igual se listan
+            api = None
+        salidas = leer_salidas(backend, api, refrescar=False)
+    except Exception as e:  # noqa: BLE001
+        error = f"{type(e).__name__}: {e}"
+    finally:
+        if backend is not None:
+            try:
+                backend.cerrar()
+            except Exception:  # noqa: BLE001
+                pass
+    try:
+        cfg = cargar_config()
+    except Exception:  # noqa: BLE001
+        cfg = Config()
+    return informe.texto_diagnostico(salidas, cfg, informe.leer_ultimo(), error)
+
+
 def _buscar(lista, parte):
     if not parte:
         return None
@@ -140,6 +173,7 @@ def main(argv=None) -> int:
     print("                   -> salida:   ",
           sal_auto.dispositivo.nombre if sal_auto.dispositivo else f"NINGUNA ({sal_auto.error})")
     print()
+    print(seccion_llamada(), flush=True)
 
     codigo_motores = medir_motores(args.segundos_motor) if args.medir_motores else 0
 

@@ -91,6 +91,11 @@ class Config:
                                              # (lo lee y escribe ui/inicio_windows.py).
     avisar_actualizaciones: bool = True      # buscar sola las versiones nuevas y avisar
                                              # (el botón "Buscar actualizaciones" anda igual)
+    # "Limpiar lo que escucho" (lo que llega de la llamada; ver lepton_supress/llamada).
+    llamada_activa: bool = False             # la persona la dejó prendida: se prende sola al abrir
+    llamada_paso: Optional[str] = None       # "parlante de paso" (el que se elige en Meet/Zoiper)
+    llamada_auriculares: Optional[str] = None  # adonde se escucha la llamada limpia
+    llamada_motor: str = MOTOR_CALIDAD
 
 
 def carpeta_datos() -> str:
@@ -123,6 +128,14 @@ def cargar_config(ruta: Optional[str] = None) -> Config:
     cfg.iniciar_con_windows = cfg.iniciar_con_windows is True
     # Configs viejas (sin el campo) o con un valor raro: queda activado (lo de fábrica).
     cfg.avisar_actualizaciones = cfg.avisar_actualizaciones is not False
+    # Limpiar lo que escucho: apagado salvo que diga exactamente "prendido".
+    cfg.llamada_activa = cfg.llamada_activa is True
+    if cfg.llamada_motor not in MOTORES:
+        cfg.llamada_motor = MOTOR_CALIDAD
+    for campo in ("llamada_paso", "llamada_auriculares"):
+        valor = getattr(cfg, campo)
+        if not isinstance(valor, str) or not valor.strip():
+            setattr(cfg, campo, None)
     return cfg
 
 

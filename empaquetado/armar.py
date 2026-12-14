@@ -76,7 +76,11 @@ APP = PROG / "app"
 #     win32_setctime (registro de df), appdirs/packaging (df), typing_extensions.
 #   - requests + urllib3/idna/certifi/charset_normalizer: buscar y bajar actualizaciones
 #     (lepton_supress\actualizaciones.py; certifi trae los certificados para HTTPS).
-# NO se copian: pytest, matplotlib, av, audiolab, PIL, fontTools, pygments, soxr,
+#   - PyAudioWPatch (Apache-2.0; trae PortAudio compilado adentro, licencia estilo MIT):
+#     "Limpiar lo que escucho" escucha el parlante de paso por loopback de WASAPI
+#     (lepton_supress\llamada\backend_wasapi.py). Su LICENSE.txt viaja en su dist-info.
+# NO se copian: pytest, matplotlib, av, audiolab, PIL, fontTools, pygments,
+# soxr (LGPL: "Limpiar lo que escucho" usa su propio cambio de frecuencia, llamada\formato.py),
 # networkx, jinja2, fsspec, filelock, smart_open, wrapt, click, humanize, setuptools/pip,
 # y los módulos extra de PySide6.
 # --------------------------------------------------------------------------------------------
@@ -87,6 +91,7 @@ DISTRIBUCIONES = [
     "loguru", "colorama", "win32_setctime", "appdirs", "packaging", "typing_extensions",
     "sympy", "mpmath", "tqdm",
     "requests", "urllib3", "idna", "certifi", "charset_normalizer",
+    "PyAudioWPatch",
 ]
 # Distribuciones de las que se copia solo una parte.
 PARCIALES = {

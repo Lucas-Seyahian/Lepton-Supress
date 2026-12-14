@@ -285,6 +285,7 @@ class CaminoLlamada:
         self._cargando = False
         self._error_carga: Optional[str] = None
         self.ultimo_error_tecnico: Optional[str] = None
+        self.ultimo_corte: Optional[str] = None     # "auriculares" o "paso" (lo pone vigilar)
         self.mmcss_activo: Optional[bool] = None
         self._flujo_captura: Optional[Flujo] = None
         self._flujo_salida: Optional[Flujo] = None
@@ -599,6 +600,7 @@ class CaminoLlamada:
                 return None
             aur, paso = self._auriculares, self._paso
             self.parar()
+            self.ultimo_corte = "auriculares" if not salida_ok else "paso"
             if not salida_ok:
                 return (f"Se cortó el sonido hacia «{aur.nombre_corto if aur else '?'}» "
                         "(¿se desconectaron?). Revisá y volvé a prender.")

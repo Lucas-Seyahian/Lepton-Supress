@@ -2,6 +2,21 @@
   "formato": 1,
   "versiones": [
     {
+      "version": "1.2.0",
+      "fecha": "2026-12-14",
+      "novedades": [
+        "Nuevo: «Limpiar lo que escucho». Saca el ruido de fondo de la otra persona en la llamada, para que la escuches más clara en tus auriculares. Viene apagado: se prende en la ventana de Lepton Supress o en el menú del ícono junto al reloj.",
+        "Para usarlo, en Meet o en Zoiper elegís como parlante el que te indica Lepton Supress, y escuchás la llamada limpia en tus auriculares.",
+        "Si se desconectan tus auriculares, la llamada se sigue escuchando por los parlantes de la computadora, y cuando los volvés a conectar sigue limpiando sola.",
+        "Si al salir de Lepton Supress está prendido «Limpiar lo que escucho», te avisa antes, para que no te quedes sin escuchar las llamadas.",
+        "Arreglamos que, si se cerraba la ventana del actualizador en medio de una actualización, Lepton Supress no se volvía a abrir.",
+        "Lepton Supress ahora borra sola los archivos que quedaban de actualizaciones anteriores."
+      ],
+      "url": "https://github.com/Lucas-Seyahian/Lepton-Supress/releases/download/v1.2.0/LeptonSupress-Actualizacion-1.2.0.exe",
+      "tamano": 234251358,
+      "sha256": "1c00fe301e340bf9b77c43c5b5c027cfb6133cc14ad5eb50100ffcdc9e108df4"
+    },
+    {
       "version": "1.1.0",
       "fecha": "2026-12-14",
       "novedades": [

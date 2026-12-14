@@ -11,15 +11,19 @@ trabajan siempre con 48 kHz, mono, float32, en cuadros de 480 muestras
   ConversorSalida:  cuadro de 480 a 48 kHz mono -> formato de los auriculares
                     (el mismo sonido en los dos primeros canales).
 
-El cambio de frecuencia usa soxr (ya era parte del proyecto) en modo
-"streaming" con calidad "LQ": medido en esta PC, agrega menos de 0,5 ms al
-pasar de 44,1 a 48 kHz y unos 4,4 ms al volver (con "MQ" eran ~10 ms y con
-"HQ" ~15 ms). Para voz alcanza de sobra. Si la frecuencia ya es 48 kHz no se
-usa soxr y no agrega nada.
+El cambio de frecuencia (por ejemplo 44,1 kHz <-> 48 kHz) lo hace
+Remuestreador, de este mismo archivo: un filtro "polifásico" clásico (sinc con
+ventana de Kaiser), hecho solo con numpy, que trabaja de a pedazos ("streaming")
+sin cortes entre bloques. Retiene unas 24 muestras (~0,5 ms), deja pasar la voz
+sin cambios (hasta ~17 kHz) y frena lo que se doblaría por encima de la mitad
+de la frecuencia más baja. Si la frecuencia ya es 48 kHz no se usa y no agrega
+nada. (La versión de prueba usaba soxr; se cambió porque su licencia, LGPL,
+traería obligaciones extra para repartir el instalador.)
 """
 
 from __future__ import annotations
 
+from math import gcd
 from typing import List, Optional
 
 import numpy as np
@@ -28,7 +32,13 @@ from lepton_supress.contrato import FRAME, SAMPLE_RATE
 
 # Formatos de muestra que se aceptan (nombre -> bytes por muestra)
 BYTES_POR_MUESTRA = {"float32": 4, "int16": 2, "int24": 3, "int32": 4}
-CALIDAD_SOXR = "LQ"
+
+# Remuestreador: muestras de cada lado del filtro (a la frecuencia más baja),
+# "beta" de la ventana de Kaiser (~80 dB de rechazo) y hasta dónde llega la
+# banda que pasa sin cambios (fracción de la mitad de la frecuencia más baja).
+MEDIO_ANCHO = 24
+BETA_KAISER = 8.0
+BANDA_UTIL = 0.88
 
 
 def bytes_a_float(datos, muestra: str, canales: int) -> np.ndarray:
@@ -82,12 +92,65 @@ def a_mono(bloque: np.ndarray) -> np.ndarray:
     return bloque.mean(axis=1, dtype=np.float32)
 
 
-def _remuestreador(desde: int, hasta: int):
+class Remuestreador:
+    """
+    Cambia la frecuencia de una señal mono float32 de a pedazos de cualquier
+    tamaño, sin cortes entre pedazos. Razón racional: subir L y bajar M
+    (48000/44100 = 160/147). Filtro sinc con ventana de Kaiser repartido en L
+    "fases" de K coeficientes; cada muestra de salida es un producto de K números.
+    """
+
+    def __init__(self, desde: int, hasta: int):
+        desde, hasta = int(desde), int(hasta)
+        if desde <= 0 or hasta <= 0:
+            raise ValueError("frecuencia inválida")
+        g = gcd(desde, hasta)
+        self.desde, self.hasta = desde, hasta
+        self.L, self.M = hasta // g, desde // g
+        factor = max(1.0, self.M / self.L)            # al bajar, el filtro se ensancha
+        self.K = 2 * int(np.ceil(MEDIO_ANCHO * factor))
+        n = self.L * self.K
+        corte = 0.5 * BANDA_UTIL * min(1.0, self.L / self.M) / self.L   # ciclos/muestra (subida)
+        m = np.arange(n, dtype=np.float64) - (n - 1) / 2.0
+        h = 2.0 * corte * np.sinc(2.0 * corte * m) * np.kaiser(n, BETA_KAISER) * self.L
+        # fases[p][j] = h[p + j*L]
+        self._fases = np.ascontiguousarray(h.reshape(self.K, self.L).T, dtype=np.float64)
+        self._retraso_entrada = (n - 1) / 2.0 / self.L     # en muestras de entrada
+        self._buf = np.zeros(self.K - 1, np.float64)       # historia
+        self._u = (self.K - 1) * self.L                    # posición (subida) de la próxima salida
+
+    def resample_chunk(self, x: np.ndarray) -> np.ndarray:
+        x = np.asarray(x, dtype=np.float64).reshape(-1)
+        buf = np.concatenate((self._buf, x)) if x.size else self._buf
+        L, M, K = self.L, self.M, self.K
+        tope = len(buf) * L - 1
+        cuantos = (tope - self._u) // M + 1 if tope >= self._u else 0
+        if cuantos > 0:
+            u = self._u + M * np.arange(cuantos, dtype=np.int64)
+            k = u // L
+            p = u - k * L
+            idx = k[:, None] - np.arange(K, dtype=np.int64)[None, :]
+            y = np.einsum("ij,ij->i", buf[idx], self._fases[p])
+            self._u = int(u[-1]) + M
+        else:
+            y = np.zeros(0, np.float64)
+        sobra = len(buf) - (K - 1)
+        if sobra > 0:
+            self._buf = buf[sobra:].copy()
+            self._u -= sobra * L
+        else:
+            self._buf = buf
+        return y.astype(np.float32)
+
+    def delay(self) -> float:
+        """Retraso en muestras de SALIDA (igual que soxr), para poder pasarlo a ms."""
+        return self._retraso_entrada * self.hasta / self.desde
+
+
+def _remuestreador(desde: int, hasta: int) -> Optional[Remuestreador]:
     if int(desde) == int(hasta):
         return None
-    import soxr
-    return soxr.ResampleStream(float(desde), float(hasta), 1, dtype="float32",
-                               quality=CALIDAD_SOXR)
+    return Remuestreador(desde, hasta)
 
 
 class ConversorEntrada:

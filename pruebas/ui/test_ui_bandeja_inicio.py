@@ -503,7 +503,15 @@ def test_inicio_automatico_si_instalada(registro_de_pruebas, monkeypatch, tmp_pa
 
 
 def test_la_clave_run_real_no_tiene_nada_de_lepton():
-    """Solo LEE la clave real: las pruebas no dejaron nada registrado."""
+    """
+    Solo LEE la clave real: las pruebas no dejaron nada registrado.
+
+    Si en esta PC la app está instalada de verdad (con el instalador), su propio
+    inicio automático es legítimo y no cuenta: apunta a la carpeta de instalación.
+    Cualquier otra cosa nuestra (el .venv del proyecto, una carpeta temporal) sí.
+    """
+    instalada = os.path.join(os.path.expanduser("~"), "AppData", "Local", "Programs",
+                             "LeptonSupress").lower() + os.sep
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, inicio_windows.CLAVE_RUN) as k:
         nombres = []
         i = 0
@@ -514,8 +522,10 @@ def test_la_clave_run_real_no_tiene_nada_de_lepton():
                 break
             nombres.append((nombre, str(valor)))
             i += 1
-    nuestros = [n for n in nombres if n[0] == inicio_windows.NOMBRE_VALOR
-                or "leptonsupress" in n[1].lower() or "lepton_supress" in n[1].lower()]
+    nuestros = [n for n in nombres
+                if (n[0] == inicio_windows.NOMBRE_VALOR
+                    or "leptonsupress" in n[1].lower() or "lepton_supress" in n[1].lower())
+                and instalada not in n[1].lower()]
     assert not nuestros
 
 

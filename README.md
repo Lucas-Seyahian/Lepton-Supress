@@ -2,6 +2,8 @@
 
 Programa para Windows que limpia el micrófono en vivo durante las llamadas (Meet, Zoom, Teams, OBS).
 Saca el ruido de fondo y deja la voz de quien habla.
+Desde la versión 1.2.0 también puede limpiar **lo que llega** de la llamada («Limpiar lo que escucho»):
+le saca el ruido de fondo a la voz de la otra persona y la manda limpia a los auriculares.
 Se hizo para uso interno de la oficina de Lepton Sistemas. No se vende.
 
 Está hecho en Python 3.11 con PySide6 (la ventana) y DeepFilterNet (el motor que limpia el sonido).
@@ -16,7 +18,7 @@ La voz limpia les llega a los otros programas a través del micrófono virtual *
 | Carpeta | Qué tiene |
 |---|---|
 | `lepton_supress\` | El código del programa. Adentro está también el modelo de DeepFilterNet3 (`motores\modelos\`, unos 8 MB): sin él no anda el motor "calidad". El archivo `motores\modelos\ORIGEN.txt` dice de dónde salió y su licencia. |
-| `pruebas\` | Pruebas automáticas (`audio\`, `motores\`, `ui\`) y las capturas de pantalla (`ui\capturas\`) que usa la guía. |
+| `pruebas\` | Pruebas automáticas (`audio\`, `motores\`, `llamada\`, `ui\`) y las capturas de pantalla (`ui\capturas\`) que usa la guía. |
 | `empaquetado\` | Todo lo que arma el instalador: `armar.py`, las dos pruebas del instalador, el código del instalador `.exe` y del ayudante (`instalador_exe\`), los scripts de instalación (`instalacion\`) y el LEEME. En `terceros\` va el paquete oficial de VB-CABLE, que no está en el repositorio (ver abajo). |
 | `NOVEDADES.txt` y `actualizacion.json` (en la raíz) | Lo que trae cada versión (se escribe a mano) y el archivo que lee la app para avisar de versiones nuevas (lo arma `empaquetado\publicar.py`). |
 | `guia\` | La guía para los usuarios: `guia.html` (el texto), `armar_guia.py` (la convierte en PDF) y el PDF ya armado. |
@@ -80,6 +82,7 @@ Desde la carpeta del proyecto:
 ```powershell
 .venv\Scripts\python.exe -m pytest pruebas\motores -q
 .venv\Scripts\python.exe -m pytest pruebas\audio -q
+.venv\Scripts\python.exe -m pytest pruebas\llamada -q
 .venv\Scripts\python.exe -m pytest pruebas\ui -q
 ```
 
@@ -88,6 +91,10 @@ Desde la carpeta del proyecto:
   se saltean solas. Solo corren si antes se pone `$env:LEPTON_REALES = "1"`.
 - Las pruebas de la ventana usan una clave de registro de prueba
   (`HKCU\Software\LeptonSupress_pruebas\...`) y la borran al terminar. No tocan el inicio automático real.
+- Las de «Limpiar lo que escucho» (`pruebas\llamada\` y la tarjeta en `pruebas\ui\`) usan aparatos,
+  audio y control de volumen **simulados**: nunca silencian ni abren un aparato real. Sus `conftest.py`
+  ponen `LEPTON_SUPRESS_SIN_AUDIO_REAL=1`, que hace fallar cualquier acceso real a la placa o al volumen
+  (también en el proceso aparte que lanzan).
 - Ninguna prueba sale a internet: las de actualizaciones usan una red falsa o un servidor dentro de la
   misma PC (127.0.0.1), y `pruebas\ui\conftest.py` frena cualquier otra conexión.
 
@@ -143,6 +150,8 @@ Todos los comandos se corren en PowerShell, parado en la carpeta del proyecto.
      (uno no pisa al otro).
    - `probar_instalador_exe.py` prueba el completo y, además, la actualización de punta a punta con un
      servidor dentro de la misma PC (sin internet).
+     Conviene pasarle `--desde "<instalador completo de la versión anterior>.exe"` (guardá una copia antes
+     de pisarlo en la carpeta de entrega): así la actualización se prueba desde la versión anterior de verdad.
    Las pruebas instalan en una carpeta temporal y borran todo al final. Tienen que dar 0 mal.
    **Ver el aviso de abajo antes de correrlas.**
    Si algo no está bien (falta la guía, el paquete de VB-CABLE no es el esperado, quedó un texto
@@ -254,6 +263,22 @@ hay que actualizar esas huellas en `empaquetado\armar.py` y en
 (sin ventana a la vista). Esa copia arranca con el servicio de audio de verdad, así que puede
 tomar los dispositivos de sonido reales de la PC mientras dura la prueba.
 No las corras en medio de una llamada.
+
+«Limpiar lo que escucho» no: en esas pruebas la copia instalada usa aparatos y volumen **simulados**
+(variable `LEPTON_SUPRESS_LLAMADA_PRUEBAS=1`, que solo vale junto con la clave de registro de pruebas,
+igual que la de actualizaciones), y `probar_instalador_exe.py` además pone `LEPTON_SUPRESS_SIN_AUDIO_REAL=1`.
+`probar_distribucion.py` sí **lista** las salidas reales (solo lee: no abre ni silencia nada) para
+comprobar que PyAudioWPatch anda dentro del instalador.
+
+### Paquetes de otros autores que van dentro del instalador
+
+Además de los que ya estaban (DeepFilterNet, PyTorch, PySide6, etc.), desde la 1.2.0 va
+**PyAudioWPatch 0.2.12.9** (licencia Apache-2.0; su texto viaja en su carpeta `dist-info`), que trae
+adentro **PortAudio** (de Ross Bencina y Phil Burk, licencia estilo MIT). Lo usa «Limpiar lo que escucho»
+para escuchar el parlante de paso.
+La versión de prueba usaba también `soxr` para cambiar la frecuencia del audio; como su licencia es LGPL,
+se reemplazó por un cambio de frecuencia propio (`lepton_supress\llamada\formato.py`) y `soxr` **no**
+va en el instalador (sigue en `requirements.txt` porque lo usa `herramientas\procesar_archivo.py`).
 
 ### Finales de línea
 

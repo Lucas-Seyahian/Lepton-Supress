@@ -156,6 +156,7 @@
     <tr><td class="n">1</td><td>Instalar, paso a paso</td></tr>
     <tr><td class="n">2</td><td>La primera vez que lo abrís</td></tr>
     <tr><td class="n">3</td><td>Usarlo en una llamada o grabación</td></tr>
+    <tr><td class="n">4</td><td>Limpiar lo que escuchás en la llamada</td></tr>
     <tr><td class="n">+</td><td>El ícono al lado del reloj · Lo que conviene saber · Problemas frecuentes ·
         Actualizaciones · Desinstalar · Soporte</td></tr>
   </table>
@@ -460,6 +461,67 @@
   </div>
 </div>
 
+<!-- =============================== PASO 4: LIMPIAR LO QUE ESCUCHO =============================== -->
+<div class="seccion">
+  <h2><span class="num">4</span>Limpiar lo que escuchás en la llamada</h2>
+  <p>Lo anterior limpia <b>tu</b> voz. <b>«Limpiar lo que escucho»</b> hace lo mismo con lo que te
+     <b>llega</b>: le saca el ruido de fondo a la otra persona (tránsito, teclado, ventilador, música) y te la
+     manda limpia a tus auriculares. Viene <b>apagado</b>; se prende en su tarjeta de la ventana o en el menú del
+     ícono al lado del reloj.</p>
+  <div class="dos-col">
+    <div class="texto">
+      <p><b>Cómo funciona:</b> en Meet o Zoiper elegís como <b>parlante</b> un “parlante de paso” (en general,
+         los parlantes de la computadora, por ejemplo «Altavoces (Realtek(R) Audio)»). Mientras «Limpiar lo
+         que escucho» está prendido, ese parlante queda <b>silenciado</b>: Lepton Supress toma la llamada de ahí,
+         la limpia y la manda a <b>Mis auriculares</b>. Cuando lo apagás, el parlante vuelve a quedar como
+         estaba.</p>
+      <ol class="pasos">
+        <li>En la tarjeta <b>Limpiar lo que escucho</b>, revisá <b>Parlante de paso</b> y
+            <b>Mis auriculares</b>. Lepton Supress te sugiere los dos; si no está seguro, te pide que los elijas.
+            Si recién conectaste los auriculares, tocá <span class="boton">Actualizar lista</span>.</li>
+        <li>En Meet o Zoiper, elegí como <b>parlante</b> (salida de audio) el <b>parlante de paso</b> que dice
+            la tarjeta (ver la tabla de abajo).</li>
+        <li>Prendé el interruptor. Cuando dice <span class="boton">Limpiando</span>, la llamada te llega limpia
+            a los auriculares.</li>
+      </ol>
+    </div>
+    <figure>
+      <img src="../pruebas/ui/capturas/19b_llamada_limpiando_150.png" style="width:64mm" alt="Limpiar lo que escucho">
+      <figcaption>La tarjeta, limpiando.</figcaption>
+    </figure>
+  </div>
+
+  <table class="tabla">
+    <thead><tr><th style="width:22%">Programa</th><th>Dónde se elige el parlante</th></tr></thead>
+    <tr><td class="sintoma">Google Meet</td>
+        <td>Antes de entrar: en la vista previa, flechita del control de la bocina y elegí el parlante de paso.
+            Durante la llamada: flechita al lado del ícono del micrófono &gt; en la fila de la bocina, elegí el
+            parlante de paso. (Según la ayuda oficial de Google Meet.)</td></tr>
+    <tr><td class="sintoma">Zoiper</td>
+        <td>En Zoiper 5: Settings (Configuración) &gt; Audio devices &gt; en <b>“Input/ Output”</b>, elegí el
+            parlante de paso como salida (según la ayuda oficial de Zoiper 5). En otras versiones, como la 3.60, el
+            menú puede llamarse distinto y <b>no lo pudimos comprobar</b>: buscá en la configuración la parte de
+            audio o de dispositivos y elegí el parlante de paso como salida (“Output” o “Speaker”).</td></tr>
+  </table>
+
+  <h3>Para tener en cuenta</h3>
+  <ul>
+    <li><b>Solo saca ruido.</b> Si del otro lado hablan otras personas, se las sigue escuchando.</li>
+    <li><b>Conviene usar auriculares USB o Bluetooth</b> (no los que van al mismo enchufe de los parlantes de la
+        computadora): así el parlante de paso y los auriculares son aparatos distintos. Con <b>Bluetooth</b> la
+        voz llega con un poco más de retraso.</li>
+    <li><b>Si se desconectan los auriculares</b>, la llamada se sigue escuchando por el parlante de paso. Cuando
+        los volvés a conectar, Lepton Supress sigue limpiando solo.</li>
+    <li><b>Si cerrás Lepton Supress con “Salir”</b> (te avisa antes), las llamadas siguen yendo al parlante de
+        paso y <b>no te llegan a los auriculares</b>. Volvé a abrirlo, o elegí tus auriculares como parlante en
+        Meet o Zoiper. Si lo dejaste prendido, se vuelve a prender solo cuando abrís Lepton Supress.</li>
+    <li><b>WhatsApp Web</b> no tiene su propia opción para elegir el parlante: por ahora esta función no está
+        pensada para WhatsApp Web.</li>
+    <li>En <b>Opciones avanzadas</b> de la tarjeta podés elegir el motor de limpieza y tildar
+        <span class="boton">Escuchar sin limpiar (para comparar)</span>, para notar la diferencia.</li>
+  </ul>
+</div>
+
 <!-- =============================== BANDEJA =============================== -->
 <div class="seccion">
   <h2>El ícono al lado del reloj</h2>
@@ -475,6 +537,8 @@
         <tr><td class="sintoma">Abrir Lepton Supress</td><td>Abre la ventana.</td></tr>
         <tr><td class="sintoma">Limpiar mi micrófono</td>
             <td>Prende o apaga la limpieza (con tilde = prendida). Es lo mismo que el interruptor.</td></tr>
+        <tr><td class="sintoma">Limpiar lo que escucho</td>
+            <td>Prende o apaga la limpieza de lo que te llega de la llamada (ver el punto 4).</td></tr>
         <tr><td class="sintoma">Micrófono ▸</td>
             <td><span class="boton">Automático (el que usa Windows)</span>, cada micrófono conectado, y
                 <span class="boton">Actualizar lista</span> para volver a buscarlos.</td></tr>
@@ -599,7 +663,8 @@
   <p>Abrí <b>menú Inicio &gt; Lepton Supress &gt; “Diagnóstico de Lepton Supress”</b>. Conviene hacerlo fuera de
      una llamada. Se abre una ventana negra que, en menos de un minuto:</p>
   <ol class="pasos">
-    <li>Muestra los micrófonos y salidas que ve Windows, y cuáles usaría Lepton Supress.</li>
+    <li>Muestra los micrófonos y salidas que ve Windows, y cuáles usaría Lepton Supress. También lo de
+        «Limpiar lo que escucho»: los parlantes y auriculares, lo que elegiste y cómo anduvo la última vez.</li>
     <li>Mide si la computadora llega a tiempo con cada motor de limpieza (unos segundos por motor, sin usar el
         micrófono).</li>
     <li>Prueba el micrófono durante 5 segundos: cuando lo pida, <b>hablá cerca del micrófono</b>. No se graba

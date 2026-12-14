@@ -54,6 +54,7 @@ namespace LeptonSupressInstalador
         public string Admin;              // otro ayudante de administrador (pruebas): no se eleva
         public string AdminArgs = "";     // parámetros extra para ese ayudante (pruebas)
         public bool SimularUacCancelado;
+        public bool SimularCanceladoAlActualizar;   // pruebas: como si cerraran la ventana mientras actualiza
         public string RespCable = "si", RespForzarCierre = "no", RespAbrir = "no";
         public string PaqueteCable;       // otro zip de VB-CABLE (pruebas)
         public bool SoloCable;            // pruebas: saltea descomprimir e instalar la app
@@ -77,6 +78,7 @@ namespace LeptonSupressInstalador
                 else if (k == "--admin-args") o.AdminArgs = sig();
                 else if (k == "--paquete-cable") o.PaqueteCable = sig();
                 else if (k == "--simular-uac-cancelado") o.SimularUacCancelado = true;
+                else if (k == "--simular-cancelado-al-actualizar") o.SimularCanceladoAlActualizar = true;
                 else if (k == "--solo-cable") o.SoloCable = true;
                 else if (k == "--actualizar") o.Actualizar = true;
                 else if (k == "--instalar-cable") o.RespCable = sig();
@@ -491,7 +493,16 @@ namespace LeptonSupressInstalador
                 if (File.Exists(exe)) { try { Abrir(exe); } catch (Exception ex) { log.Linea("No se pudo abrir: " + ex.Message); } }
                 return Error("No se pudo actualizar Lepton Supress (código " + rc + ").");
             }
-            if (Cancelado) return 1;
+            if (o.SimularCanceladoAlActualizar) Cancelado = true;
+            if (Cancelado)
+            {
+                // La persona cerró esta ventana mientras se actualizaba: instalar.ps1 ya había
+                // cerrado Lepton Supress, así que se vuelve a abrir la que haya (que nadie se
+                // quede sin la app).
+                log.Linea("Cancelado después de instalar: se vuelve a abrir la app.");
+                if (File.Exists(exe)) { try { Abrir(exe); } catch (Exception ex) { log.Linea("No se pudo abrir: " + ex.Message); } }
+                return 1;
+            }
 
             // Se vuelve a abrir y se avisa en corto.
             try { Abrir(exe); } catch (Exception ex) { log.Linea("No se pudo abrir: " + ex.Message); }

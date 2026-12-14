@@ -1,5 +1,5 @@
 """
-Acceso real a la placa de sonido para la prueba de la llamada: PyAudioWPatch.
+Acceso real a la placa de sonido para "Limpiar lo que escucho": PyAudioWPatch.
 
 Por qué esta librería: sounddevice 0.5.6 (la que usa la app para el
 micrófono) no trae loopback de WASAPI. PyAudioWPatch (licencia Apache-2.0)
@@ -64,6 +64,8 @@ class FlujoPyAudio:
 
 class BackendWasapi:
     def __init__(self):
+        from lepton_supress.llamada.simulado import prohibir_audio_real
+        prohibir_audio_real("la placa de sonido")
         import pyaudiowpatch as pa
         self._pa = pa
         self._audio = None

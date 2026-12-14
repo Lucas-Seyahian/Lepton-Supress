@@ -39,6 +39,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 from lepton_supress import contrato  # noqa: E402
 from lepton_supress.ui import estilo  # noqa: E402
 from lepton_supress.ui.icono import dibujar  # noqa: E402
+from lepton_supress.llamada.simulado import ServicioLlamadaSimulado  # noqa: E402
 from lepton_supress.ui.simulado import ServicioSimulado  # noqa: E402
 from lepton_supress.ui.ventana import VentanaPrincipal  # noqa: E402
 
@@ -105,7 +106,7 @@ def version_nueva_de_ejemplo():
 
 
 def ventana(escenario="normal", cfg=None, demostracion=False, bandeja=False,
-            arranque_bandeja=False, actualizador=None, **kw):
+            arranque_bandeja=False, actualizador=None, llamada=None, **kw):
     ruta = os.path.join(temporal, f"cfg_{len(ventanas)}.json")
     if cfg is not None:
         contrato.guardar_config(cfg, ruta)
@@ -115,7 +116,10 @@ def ventana(escenario="normal", cfg=None, demostracion=False, bandeja=False,
     v = VentanaPrincipal(s, ruta_config=ruta, usar_bandeja=bandeja,
                          intervalo_estado=0.05, demostracion=demostracion,
                          arranque_bandeja=arranque_bandeja,
-                         actualizador=actualizador, demora_actualizaciones=0.0)
+                         actualizador=actualizador, demora_actualizaciones=0.0,
+                         # "Limpiar lo que escucho" con aparatos simulados (como en la app real,
+                         # la tarjeta está siempre).
+                         servicio_llamada=llamada or ServicioLlamadaSimulado())
     if v.bandeja is not None:
         v.bandeja.mensaje = lambda *a, **k: None    # sin globos en las capturas
     v.show()
@@ -310,6 +314,34 @@ d = v.abrir_ayuda()
 d.boton_buscar.click()
 esperar(lambda: d.resultado_busqueda.text().startswith("Ya tenés"))
 guardar(d, "18d_ayuda_ya_tenes_la_ultima")
+
+# 19. Limpiar lo que escucho (aparatos simulados: nada de audio real)
+v = ventana(bandeja=True)
+t = v.tarjeta_llamada
+esperar(lambda: t.salidas is not None)
+guardar(t, "19_llamada_apagada")
+t.prender()
+esperar(lambda: t.situacion == "limpiando")
+pausa(0.5)
+guardar(t, "19b_llamada_limpiando")
+t.mostrar_avanzadas(True)
+pausa(0.5)
+guardar(t, "19c_llamada_avanzadas")
+t.mostrar_avanzadas(False)
+menu = v.bandeja.menu
+menu.popup(QPoint(20, 20))
+pausa(0.2)
+guardar(menu, "19d_bandeja_llamada")
+menu.hide()
+v.bandeja.pedir_salir.emit()
+esperar(lambda: v.dialogo_salir is not None)
+v.dialogo_salir.show()
+pausa(0.3)
+guardar(v.dialogo_salir, "19e_llamada_salir")
+v.dialogo_salir.boton_no.click()
+t.puente.cliente.desconectar("Auriculares (Jabra EVOLVE 20)")
+esperar(lambda: t.situacion == "esperando")
+guardar(t, "19f_llamada_esperando")
 
 # Íconos: tamaño real (sobre barra oscura y clara) y agrandados para mirarlos.
 if SUFIJO == "100":

@@ -5,6 +5,9 @@ import sys
 
 # Nada de ventanas en el escritorio: Qt dibuja en memoria.
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
+# "Limpiar lo que escucho": crear el acceso REAL a la placa o al volumen falla, también en
+# los procesos que lancen las pruebas (ver lepton_supress/llamada/simulado.py).
+os.environ["LEPTON_SUPRESS_SIN_AUDIO_REAL"] = "1"
 
 RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 if RAIZ not in sys.path:
@@ -29,6 +32,30 @@ def appdata_temporal(tmp_path, monkeypatch):
     carpeta.mkdir()
     monkeypatch.setenv("APPDATA", str(carpeta))
     return carpeta
+
+
+@pytest.fixture(autouse=True)
+def temp_propio(tmp_path, monkeypatch):
+    """TEMP de la prueba: la app, al abrir, borra ahí las descargas viejas de actualizaciones."""
+    import tempfile
+    carpeta = tmp_path / "temp"
+    carpeta.mkdir()
+    monkeypatch.setenv("TEMP", str(carpeta))
+    monkeypatch.setenv("TMP", str(carpeta))
+    monkeypatch.setattr(tempfile, "tempdir", str(carpeta))
+    return carpeta
+
+
+@pytest.fixture(autouse=True)
+def sin_audio_real_llamada(monkeypatch):
+    """Además de la variable: la placa y el volumen reales de la llamada no se pueden crear."""
+    from lepton_supress.llamada import backend_wasapi, silencio
+
+    def prohibido(*_a, **_k):
+        raise AssertionError("Una prueba intentó usar la placa de sonido o el volumen reales")
+
+    monkeypatch.setattr(backend_wasapi.BackendWasapi, "__init__", prohibido)
+    monkeypatch.setattr(silencio.ApiVolumenWindows, "__init__", prohibido)
 
 
 @pytest.fixture(autouse=True)

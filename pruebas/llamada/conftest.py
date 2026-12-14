@@ -12,6 +12,9 @@ import sys
 
 # Nada de ventanas en el escritorio: Qt dibuja en memoria.
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
+# Red de seguridad que también vale en los procesos que lancen las pruebas (el proceso
+# de la llamada se lanza aparte): crear el acceso REAL a la placa o al volumen falla.
+os.environ["LEPTON_SUPRESS_SIN_AUDIO_REAL"] = "1"
 
 RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -28,6 +31,18 @@ def appdata_temporal(tmp_path, monkeypatch):
     carpeta = tmp_path / "appdata"
     carpeta.mkdir()
     monkeypatch.setenv("APPDATA", str(carpeta))
+    return carpeta
+
+
+@pytest.fixture(autouse=True)
+def temp_propio(tmp_path, monkeypatch):
+    """TEMP de la prueba (por ejemplo, para la limpieza de descargas viejas)."""
+    import tempfile
+    carpeta = tmp_path / "temp"
+    carpeta.mkdir()
+    monkeypatch.setenv("TEMP", str(carpeta))
+    monkeypatch.setenv("TMP", str(carpeta))
+    monkeypatch.setattr(tempfile, "tempdir", str(carpeta))
     return carpeta
 
 

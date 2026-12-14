@@ -4,8 +4,8 @@ import numpy as np
 import pytest
 
 from falsos_llamada import a_formato, tono
-from lepton_supress.llamada.formato import (ConversorEntrada, ConversorSalida, a_mono,
-                                            bytes_a_float, describir_formato)
+from lepton_supress.llamada.formato import (ConversorEntrada, ConversorSalida, Remuestreador,
+                                            a_mono, bytes_a_float, describir_formato)
 
 
 def _frecuencia_dominante(x, fs):
@@ -68,7 +68,7 @@ def test_entrada_44100_estereo_pasa_a_48k(muestra):
     unido = np.concatenate(cuadros)[4800:]                    # sin el arranque
     assert abs(_frecuencia_dominante(unido, 48000) - 1000) < 5
     assert 0.25 < float(np.max(np.abs(unido))) < 0.35         # el nivel se mantiene
-    assert conv.retraso_ms() < 2.0                            # calidad "LQ": casi sin retraso
+    assert 0.3 < conv.retraso_ms() < 1.0                      # casi sin retraso (~0,5 ms)
 
 
 def test_salida_48k_duplica_en_los_dos_canales():
@@ -100,3 +100,46 @@ def test_salida_mono():
 def test_describir_formato():
     assert describir_formato(48000, 2, "float32") == "48000 Hz, 2 canales, float32"
     assert describir_formato(None, None, None) == "-"
+
+
+def _rms_db(x, referencia=0.3):
+    return 20 * np.log10(np.sqrt(np.mean(np.square(x))) / (referencia / np.sqrt(2)) + 1e-12)
+
+
+@pytest.mark.parametrize("desde,hasta", [(44100, 48000), (48000, 44100), (96000, 48000),
+                                         (48000, 96000), (16000, 48000), (32000, 48000)])
+def test_remuestreador_de_a_pedazos_igual_que_de_una_vez_y_fiel(desde, hasta):
+    """Sin cortes entre bloques (de tamaños raros) y la señal sale igual, corrida el retraso."""
+    x = tono(1000, 0.5, desde)[:, 0]
+    r = Remuestreador(desde, hasta)
+    tam = [1, 7, 441, 333, 2000, 13]
+    partes, i, j = [], 0, 0
+    while i < len(x):
+        partes.append(r.resample_chunk(x[i:i + tam[j % len(tam)]]))
+        i += tam[j % len(tam)]
+        j += 1
+    y = np.concatenate(partes)
+    y_una = Remuestreador(desde, hasta).resample_chunk(x)
+    assert y.dtype == np.float32 and len(y) == len(y_una)
+    assert np.allclose(y, y_una, atol=1e-6)
+    assert abs(len(y) - len(x) * hasta / desde) <= 2
+    n = np.arange(len(y))
+    ideal = 0.3 * np.sin(2 * np.pi * 1000 * (n - r.delay()) / hasta)
+    assert np.max(np.abs(y[hasta // 20:] - ideal[hasta // 20:])) < 1e-3
+
+
+def test_remuestreador_frena_lo_que_se_doblaria_al_bajar():
+    """De 48 a 44,1 kHz: la voz pasa igual y lo de arriba de 22 kHz no vuelve "doblado"."""
+    for f, minimo, maximo in [(1000, -0.1, 0.1), (15000, -0.1, 0.1), (23000, -200, -60), (26000, -200, -60)]:
+        r = Remuestreador(48000, 44100)
+        x = tono(f, 0.5, 48000)[:, 0]
+        y = np.concatenate([r.resample_chunk(x[i:i + 480]) for i in range(0, len(x), 480)])[4410:]
+        assert minimo < _rms_db(y) < maximo, f
+
+
+def test_remuestreador_retraso_y_cambio_vacio():
+    r = Remuestreador(44100, 48000)
+    assert 0.3 < 1000 * r.delay() / 48000 < 1.0
+    assert r.resample_chunk(np.zeros(0, np.float32)).size == 0
+    with pytest.raises(ValueError):
+        Remuestreador(0, 48000)

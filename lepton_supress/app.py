@@ -79,6 +79,49 @@ def crear_servicio(simulado: bool, escenario: str = "normal") -> Tuple[Optional[
         return None, traceback.format_exc()
 
 
+def crear_servicio_llamada(simulado: bool):
+    """Lo que usa la tarjeta "Limpiar lo que escucho" (None = sin esa función).
+
+    En la demostración, aparatos simulados (sin proceso ni audio). En la app
+    instalada de PRUEBA (ver llamada/simulado.py: LEPTON_SUPRESS_LLAMADA_PRUEBAS
+    junto con la variable de pruebas del registro), el proceso de verdad pero con
+    aparatos y volumen simulados, y su propia marca de silencio. Si no, el real.
+    """
+    try:
+        from lepton_supress.llamada import simulado as llamada_simulada
+        if simulado:
+            return llamada_simulada.ServicioLlamadaSimulado()
+        from lepton_supress.llamada.cliente import ClienteLlamada
+        if llamada_simulada.modo_pruebas():
+            import os
+
+            from lepton_supress.llamada.informe import carpeta_llamada
+            return ClienteLlamada(fabrica_backend=llamada_simulada.fabrica_backend_simulado,
+                                  fabrica_api=llamada_simulada.fabrica_api_simulada,
+                                  ruta_marca=os.path.join(carpeta_llamada(),
+                                                          "silencio_pendiente_simulado.json"))
+        return ClienteLlamada()
+    except Exception:  # noqa: BLE001 - sin esta función, el micrófono anda igual
+        traceback.print_exc()
+        return None
+
+
+def limpiar_descargas_viejas_en_segundo_plano() -> None:
+    """Al abrir: borra las carpetas temporales de actualizaciones anteriores
+    (LeptonSupress-actualizacion-* en TEMP). Si alguna no se puede borrar (por
+    ejemplo, el instalador sigue abierto), se deja para la próxima."""
+    import threading
+
+    from lepton_supress import actualizaciones
+
+    def trabajo():
+        try:
+            actualizaciones.limpiar_descargas_viejas()
+        except Exception:  # noqa: BLE001
+            pass
+    threading.Thread(target=trabajo, name="limpiar-descargas", daemon=True).start()
+
+
 ESPERA_SALIR_S = 10.0
 
 
@@ -154,6 +197,7 @@ def main(argv=None) -> int:
     from lepton_supress.actualizaciones import Actualizador
     from lepton_supress.ui.ventana import VentanaPrincipal
 
+    limpiar_descargas_viejas_en_segundo_plano()
     hay_bandeja = QSystemTrayIcon.isSystemTrayAvailable()
     # Sin bandeja no se puede arrancar escondida: se muestra la ventana.
     solo_bandeja = args.bandeja and hay_bandeja
@@ -163,7 +207,8 @@ def main(argv=None) -> int:
                                demostracion=args.simulado,
                                arranque_bandeja=solo_bandeja,
                                # Avisos de versión nueva (en la demostración no revisa sola).
-                               actualizador=Actualizador.para_la_app())
+                               actualizador=Actualizador.para_la_app(),
+                               servicio_llamada=crear_servicio_llamada(args.simulado))
     instancia.pedido_mostrar.connect(ventana.mostrar_ventana)
     # "salir" desde afuera (instalador): igual que "Salir" de la bandeja. Se
     # encola para contestar primero el "ok" y salir después.

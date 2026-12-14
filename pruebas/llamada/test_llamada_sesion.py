@@ -108,9 +108,9 @@ def test_informe_sin_audio_ni_datos_personales(tmp_path, appdata_temporal):
     assert esperar(lambda: s.camino.cuadros_procesados >= 5)
     ruta = s.guardar_informe()
     s.apagar()
-    # quedó dentro de %APPDATA%\LeptonSupress\prueba_llamada\informes
-    assert os.path.dirname(ruta) == os.path.join(str(appdata_temporal), "LeptonSupress",
-                                                 "prueba_llamada", "informes")
+    # quedó en %APPDATA%\LeptonSupress\llamada\ultimo_informe.txt
+    assert ruta == os.path.join(str(appdata_temporal), "LeptonSupress", "llamada",
+                                "ultimo_informe.txt")
     with open(ruta, encoding="utf-8-sig") as f:
         texto = f.read()
     assert "Fulano" not in texto and "Mengano" not in texto

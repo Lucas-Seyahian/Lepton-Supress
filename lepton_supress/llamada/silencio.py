@@ -90,6 +90,8 @@ class ApiVolumenWindows:
     """Lee y cambia el silencio de una salida de Windows, buscándola por su nombre."""
 
     def __init__(self):
+        from lepton_supress.llamada.simulado import prohibir_audio_real
+        prohibir_audio_real("el control de volumen")
         if sys.platform != "win32":
             raise ErrorVolumen("Esto solo funciona en Windows.")
         import ctypes
@@ -331,15 +333,28 @@ class ApiVolumenWindows:
 # ============================================================================
 # Guardia: silenciar, vigilar y restaurar
 # ============================================================================
+ARCHIVO_MARCA = "silencio_pendiente.json"
+
+
 def ruta_marca_por_defecto() -> str:
-    from lepton_supress.llamada.informe import carpeta_prueba
-    return os.path.join(carpeta_prueba(), "silencio_pendiente.json")
+    from lepton_supress.llamada.informe import carpeta_llamada
+    return os.path.join(carpeta_llamada(), ARCHIVO_MARCA)
+
+
+def ruta_marca_vieja() -> str:
+    """Donde la dejaba la versión de prueba (antes de 1.2.0): se revisa también."""
+    from lepton_supress.llamada.informe import carpeta_prueba_vieja
+    return os.path.join(carpeta_prueba_vieja(), ARCHIVO_MARCA)
 
 
 class GuardiaSilencio:
-    def __init__(self, api: ApiVolumen, ruta_marca: Optional[str] = None):
+    def __init__(self, api: ApiVolumen, ruta_marca: Optional[str] = None,
+                 rutas_viejas: Optional[List[str]] = None):
         self.api = api
         self.ruta_marca = ruta_marca or ruta_marca_por_defecto()
+        # Marcas que pudo dejar la versión de prueba (solo se leen al abrir).
+        self.rutas_viejas = list(rutas_viejas) if rutas_viejas is not None else (
+            [] if ruta_marca else [ruta_marca_vieja()])
         self.nombre: Optional[str] = None          # dispositivo que tenemos a cargo
         self.estaba_silenciado: Optional[bool] = None
         self.ultimo_error: Optional[str] = None
@@ -416,21 +431,26 @@ class GuardiaSilencio:
 
     def restaurar_pendiente(self) -> Optional[str]:
         """
-        Si una vez anterior el programa se cerró sin restaurar, lo hace ahora.
+        Si una vez anterior Lepton Supress se cerró sin restaurar, lo hace ahora.
         Devuelve un texto para mostrar (lo que hizo o lo que no pudo), o None.
         """
+        mensajes = [m for m in (self._restaurar_marca(r) for r in [self.ruta_marca] + self.rutas_viejas)
+                    if m]
+        return " ".join(mensajes) or None
+
+    def _restaurar_marca(self, ruta: str) -> Optional[str]:
         try:
-            with open(self.ruta_marca, encoding="utf-8") as f:
+            with open(ruta, encoding="utf-8") as f:
                 datos = json.load(f)
         except FileNotFoundError:
             return None
         except (OSError, ValueError):
-            self._borrar_marca()
+            _borrar(ruta)
             return None
-        nombre = datos.get("nombre")
-        original = datos.get("estaba_silenciado")
+        nombre = datos.get("nombre") if isinstance(datos, dict) else None
+        original = datos.get("estaba_silenciado") if isinstance(datos, dict) else None
         if not nombre or original is not False:
-            self._borrar_marca()        # no había nada que devolver
+            _borrar(ruta)               # no había nada que devolver
             return None
         try:
             self.api.poner_silencio(nombre, False)
@@ -438,6 +458,13 @@ class GuardiaSilencio:
             return (f"La vez anterior no se pudo devolver el sonido a «{nombre_corto(nombre)}». "
                     "Si querés usar esos parlantes, sacale el silencio desde el ícono de "
                     "volumen de Windows.")
-        self._borrar_marca()
-        return (f"La vez anterior el programa se cerró sin avisar: le devolví el sonido a "
+        _borrar(ruta)
+        return (f"La vez anterior Lepton Supress se cerró sin avisar: le devolví el sonido a "
                 f"«{nombre_corto(nombre)}».")
+
+
+def _borrar(ruta: str) -> None:
+    try:
+        os.remove(ruta)
+    except OSError:
+        pass

@@ -1,14 +1,16 @@
 """
-Informe de la prueba "limpiar lo que escucho".
+Informe de "Limpiar lo que escucho" (lo que llega de la llamada).
 
-Un .txt con dispositivos, formatos, medidas y errores, para que quien prueba se lo
-pase al coordinador. NUNCA lleva audio. Tampoco datos personales: los nombres
-de aparatos Bluetooth suelen traer el nombre del dueño ("AirPods de Fulano"),
-así que se tapan; no se escriben rutas de carpetas, ni el nombre de la PC ni
-el del usuario de Windows.
+Texto con las salidas de Windows y su tipo, la elección, las medidas y los
+eventos. NUNCA lleva audio. Tampoco datos personales: los nombres de aparatos
+Bluetooth suelen traer el nombre del dueño ("AirPods de Fulano"), así que se
+tapan; no se escriben rutas de carpetas, ni el nombre de la PC ni el del
+usuario de Windows.
 
-Se guarda en %APPDATA%\\LeptonSupress\\prueba_llamada\\informes\\ (una carpeta
-propia de esta prueba: no toca la configuración de la app principal).
+El proceso de la llamada (trabajador.py) deja el último informe en
+%APPDATA%\\LeptonSupress\\llamada\\ultimo_informe.txt (lo reescribe cada tanto
+mientras está prendido y al apagarse). El Diagnóstico de Lepton Supress lo
+agrega a su archivo (ver lepton_supress/audio/diagnostico.py).
 """
 
 from __future__ import annotations
@@ -19,20 +21,28 @@ import re
 import time
 from typing import Iterable, List, Optional
 
-CARPETA_PRUEBA = "prueba_llamada"
+CARPETA_LLAMADA = "llamada"
+CARPETA_PRUEBA_VIEJA = "prueba_llamada"      # la usaba la versión de prueba (antes de 1.2.0)
+ARCHIVO_ULTIMO = "ultimo_informe.txt"
 
 
-def carpeta_prueba() -> str:
-    base = os.environ.get("APPDATA") or os.path.expanduser("~")
-    ruta = os.path.join(base, "LeptonSupress", CARPETA_PRUEBA)
+def _base() -> str:
+    return os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "LeptonSupress")
+
+
+def carpeta_llamada() -> str:
+    ruta = os.path.join(_base(), CARPETA_LLAMADA)
     os.makedirs(ruta, exist_ok=True)
     return ruta
 
 
-def carpeta_informes() -> str:
-    ruta = os.path.join(carpeta_prueba(), "informes")
-    os.makedirs(ruta, exist_ok=True)
-    return ruta
+def carpeta_prueba_vieja() -> str:
+    """Carpeta de la versión de prueba (no se crea: solo se mira si quedó algo)."""
+    return os.path.join(_base(), CARPETA_PRUEBA_VIEJA)
+
+
+def ruta_ultimo_informe() -> str:
+    return os.path.join(carpeta_llamada(), ARCHIVO_ULTIMO)
 
 
 # "AirPods Pro de Juan Pérez - Find My" -> "AirPods Pro de [nombre] - Find My"
@@ -85,8 +95,8 @@ def armar_texto(datos: dict, eventos: Iterable[str] = ()) -> str:
     """
     from lepton_supress.version import __version__
     lineas = [
-        "Lepton Supress - Prueba: limpiar lo que escucho",
-        "=" * 48,
+        "Lepton Supress - Limpiar lo que escucho",
+        "=" * 40,
         f"Versión del programa: {__version__}",
         f"Fecha: {time.strftime('%Y-%m-%d %H:%M:%S')}",
         f"Windows: {platform.release()} ({platform.version()}), {platform.machine()}",
@@ -112,16 +122,72 @@ def armar_texto(datos: dict, eventos: Iterable[str] = ()) -> str:
     return "\n".join(lineas)
 
 
-def guardar(texto: str, carpeta: Optional[str] = None) -> str:
-    """Escribe el informe y devuelve la ruta completa del archivo."""
-    carpeta = carpeta or carpeta_informes()
-    os.makedirs(carpeta, exist_ok=True)
-    base = time.strftime("informe_%Y%m%d_%H%M%S")
-    ruta = os.path.join(carpeta, base + ".txt")
-    n = 2
-    while os.path.exists(ruta):
-        ruta = os.path.join(carpeta, f"{base}_{n}.txt")
-        n += 1
-    with open(ruta, "w", encoding="utf-8-sig", newline="\r\n") as f:
+def guardar_ultimo(texto: str, ruta: Optional[str] = None) -> str:
+    """Escribe (reemplaza) el último informe de una vez y devuelve la ruta."""
+    ruta = ruta or ruta_ultimo_informe()
+    os.makedirs(os.path.dirname(ruta), exist_ok=True)
+    temporal = ruta + ".tmp"
+    with open(temporal, "w", encoding="utf-8-sig", newline="\r\n") as f:
         f.write(texto)
+    os.replace(temporal, ruta)
     return ruta
+
+
+def leer_ultimo(ruta: Optional[str] = None) -> Optional[str]:
+    """El último informe (para el Diagnóstico), o None si no hay."""
+    ruta = ruta or os.path.join(_base(), CARPETA_LLAMADA, ARCHIVO_ULTIMO)
+    try:
+        with open(ruta, encoding="utf-8-sig") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def texto_diagnostico(salidas, cfg, ultimo: Optional[str] = None,
+                      error_lista: Optional[str] = None) -> str:
+    """Sección "Limpiar lo que escucho" del Diagnóstico de Lepton Supress.
+
+    `salidas`: lista de dispositivos.Salida (con su tipo), leída SOLO LEYENDO.
+    `cfg`: la configuración (lo que eligió la persona). `ultimo`: el último
+    informe que dejó el proceso de la llamada (o None). Sin audio ni datos personales.
+    """
+    from lepton_supress.llamada.dispositivos import (describir_tipo, salidas_para_paso,
+                                                     sugerir_auriculares, sugerir_paso)
+    lineas = ["LIMPIAR LO QUE ESCUCHO (lo que llega de la llamada)"]
+    if error_lista:
+        lineas.append(f"  No se pudieron leer las salidas: {anonimizar(error_lista)}")
+        salidas = []
+    else:
+        lineas.append("  Salidas que ve Windows (con su tipo):")
+        for s in salidas:
+            marcas = []
+            if s.predeterminada:
+                marcas.append("predeterminada de Windows")
+            if s not in salidas_para_paso(salidas):
+                marcas.append("no sirve de parlante de paso")
+            extra = f"  [{', '.join(marcas)}]" if marcas else ""
+            lineas.append(f"  - {anonimizar(s.nombre)}: {describir_tipo(s)}{extra}")
+        if not salidas:
+            lineas.append("  (ninguna)")
+        paso = sugerir_paso(salidas)
+        aur = sugerir_auriculares(salidas, paso)
+        lineas.append("  Sugerencia de la app -> parlante de paso: "
+                      + (anonimizar(paso.nombre) if paso else "ninguna (que elija la persona)"))
+        lineas.append("                       -> auriculares:      "
+                      + (anonimizar(aur.nombre) if aur else "ninguna (que elija la persona)"))
+    lineas.append("  Elegido por la persona -> prendido: "
+                  + ("sí" if getattr(cfg, "llamada_activa", False) else "no"))
+    lineas.append("                         -> parlante de paso: "
+                  + (anonimizar(cfg.llamada_paso) if getattr(cfg, "llamada_paso", None) else "(sin elegir)"))
+    lineas.append("                         -> auriculares:      "
+                  + (anonimizar(cfg.llamada_auriculares)
+                     if getattr(cfg, "llamada_auriculares", None) else "(sin elegir)"))
+    lineas.append("                         -> motor: " + str(getattr(cfg, "llamada_motor", "")))
+    lineas.append("")
+    if ultimo:
+        lineas.append("  Último informe de «Limpiar lo que escucho»:")
+        lineas.extend("  | " + anonimizar(x) for x in ultimo.splitlines())
+    else:
+        lineas.append("  Todavía no hay informe (nunca se prendió «Limpiar lo que escucho»).")
+    lineas.append("")
+    return "\n".join(lineas)

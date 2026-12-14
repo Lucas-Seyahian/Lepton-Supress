@@ -13,7 +13,15 @@ Pasos (cada uno se informa por separado; si alguno falla, el código de salida e
   4. trabajador_<m>   el servicio de audio lanza su proceso aparte (spawn) con un backend FALSO
                       (sin placa de sonido, copiado de pruebas/audio/falsos_audio.py) y la cadena
                       real; espera a que esté activo y lo cierra. Solo si se pasa --falsos.
-  5. ventana          abre la app real (python -m lepton_supress) en modo offscreen, espera a que
+  5. llamada         "Limpiar lo que escucho": lista las salidas de Windows con su tipo, SOLO
+                      LEYENDO (PyAudioWPatch y el control de volumen, sin abrir ni silenciar nada).
+                      No se corre si está LEPTON_SUPRESS_SIN_AUDIO_REAL=1.
+  6. trabajador_llamada_<m>  el proceso aparte de la llamada (spawn) con aparatos y volumen
+                      SIMULADOS (llamada/simulado.py) y el motor real; espera a que limpie.
+  7. ambos_procesos   el proceso del micrófono y el de la llamada a la vez (los dos con audio
+                      falso y motor "calidad"): cuánto tarda el motor en cada uno.
+                      Los pasos 6 y 7 solo si se pasa --falsos.
+  8. ventana          abre la app real (python -m lepton_supress) en modo offscreen, espera a que
                       se vea la ventana y la cierra con su propio "salir".
 
 Nada usa el micrófono ni reproduce sonido. La configuración se escribe en una carpeta temporal
@@ -67,7 +75,10 @@ def importar():
                "soundfile", "sounddevice", "PySide6.QtCore", "PySide6.QtGui",
                "PySide6.QtWidgets", "PySide6.QtNetwork", "lepton_supress", "lepton_supress.app",
                "lepton_supress.contrato", "lepton_supress.motores", "lepton_supress.audio",
-               "lepton_supress.audio.diagnostico", "lepton_supress.ui.ventana"]
+               "lepton_supress.audio.diagnostico", "lepton_supress.ui.ventana",
+               "pyaudiowpatch", "lepton_supress.llamada.backend_wasapi",
+               "lepton_supress.llamada.cliente", "lepton_supress.llamada.trabajador",
+               "lepton_supress.llamada.silencio", "lepton_supress.ui.llamada"]
     versiones = {}
     for n in nombres:
         m = importlib.import_module(n)
@@ -152,6 +163,108 @@ def dispositivos():
                 f"cable virtual: {d.hay_cable_virtual}")
     finally:
         c.cerrar()
+
+
+@paso("llamada")
+def salidas_llamada():
+    """SOLO LEE: la lista de salidas de Windows y su tipo (no abre flujos ni silencia)."""
+    from lepton_supress.llamada.backend_wasapi import BackendWasapi
+    from lepton_supress.llamada.dispositivos import sugerir_auriculares, sugerir_paso
+    from lepton_supress.llamada.sesion import leer_salidas
+    from lepton_supress.llamada.silencio import ApiVolumenWindows
+    b = BackendWasapi()
+    try:
+        salidas = leer_salidas(b, ApiVolumenWindows(), refrescar=False)
+    finally:
+        b.cerrar()
+    con_tipo = sum(1 for x in salidas if x.tipo is not None)
+    paso = sugerir_paso(salidas)
+    return (f"{len(salidas)} salidas ({con_tipo} con tipo); sugerencia: parlante de paso "
+            f"{'sí' if paso else 'no'}, auriculares {'sí' if sugerir_auriculares(salidas, paso) else 'no'}")
+
+
+def _cliente_llamada(motor):
+    from lepton_supress.llamada import simulado
+    from lepton_supress.llamada.cliente import ClienteLlamada
+    c = ClienteLlamada(fabrica_backend=simulado.fabrica_backend_simulado,
+                       fabrica_api=simulado.fabrica_api_simulada,
+                       ruta_marca=os.path.join(os.environ["APPDATA"], "marca_prueba.json"),
+                       ruta_informe=os.path.join(os.environ["APPDATA"], "informe_prueba.txt"))
+    c.prender(simulado.PARLANTES, simulado.AURICULARES, motor, False)
+    return c
+
+
+def _esperar_llamada(c, segundos=120):
+    limite = time.monotonic() + segundos
+    while time.monotonic() < limite:
+        e = c.estado()
+        if e.activo and not e.preparando and e.cuadros_medidos > 50:
+            return e
+        if e.error and not e.activo and not e.arrancando:
+            raise RuntimeError(f"la llamada informó un error: {e.error}")
+        time.sleep(0.1)
+    raise RuntimeError(f"la llamada no quedó limpiando en {segundos} s: {c.estado()}")
+
+
+def probar_trabajador_llamada(motor):
+    @paso(f"trabajador_llamada_{motor}")
+    def _():
+        c = _cliente_llamada(motor)
+        try:
+            _esperar_llamada(c)
+            time.sleep(3)
+            e = c.estado()
+            assert e.activo and not e.pasando_sin_limpiar, (
+                f"la llamada pasa SIN LIMPIAR (avisos: {e.avisos}, error: {e.error})")
+            return (f"pid {c.pid_trabajador}, motor {e.motor}, llega {e.nivel_entrada_db:.1f} dB, "
+                    f"sale {e.nivel_salida_db:.1f} dB, mediana {e.ms_mediana:.2f} ms/cuadro, "
+                    f"peor {e.ms_peor:.2f} ms, {e.cuadros_medidos} cuadros, cortes {e.cortes}, "
+                    f"atrasados {e.atrasados}, rendimiento {c.rendimiento}")
+        finally:
+            c.cerrar()
+    _()
+
+
+def probar_ambos(carpeta_falsos, segundos=20.0):
+    @paso("ambos_procesos")
+    def _():
+        if carpeta_falsos not in sys.path:
+            sys.path.insert(0, carpeta_falsos)
+        import falsos_audio as F
+        from lepton_supress.audio import ClienteServicio
+        from lepton_supress.contrato import MODO_RUIDO, Config
+        mic = ClienteServicio(fabrica_backend=F.backend_con_cable, silenciar_salida=True)
+        llamada = None
+        try:
+            mic.iniciar(Config(modo=MODO_RUIDO, motor="calidad"))
+            llamada = _cliente_llamada("calidad")
+            limite = time.monotonic() + 120
+            while time.monotonic() < limite:
+                e = mic.estado()
+                if e.activo and not e.cargando:
+                    break
+                time.sleep(0.1)
+            else:
+                raise RuntimeError("el micrófono no quedó activo en 120 s")
+            _esperar_llamada(llamada)
+            ms_mic, perdidos0 = [], mic.estado().cuadros_perdidos
+            fin = time.monotonic() + segundos
+            while time.monotonic() < fin:
+                time.sleep(0.1)
+                ms_mic.append(mic.estado().ms_por_cuadro)
+            e_mic, e_ll = mic.estado(), llamada.estado()
+            assert e_mic.activo and not e_mic.pasando_sin_limpiar, "el micrófono pasó sin limpiar"
+            assert e_ll.activo and not e_ll.pasando_sin_limpiar, "la llamada pasó sin limpiar"
+            ms_mic.sort()
+            return (f"{segundos:.0f} s los dos a la vez. Micrófono: mediana {ms_mic[len(ms_mic) // 2]:.2f} ms/cuadro, "
+                    f"máx (de las fotos) {ms_mic[-1]:.2f} ms, perdidos {e_mic.cuadros_perdidos - perdidos0}. "
+                    f"Llamada: mediana {e_ll.ms_mediana:.2f} ms, peor {e_ll.ms_peor:.2f} ms, "
+                    f"cortes {e_ll.cortes}, atrasados {e_ll.atrasados}")
+        finally:
+            if llamada is not None:
+                llamada.cerrar()
+            mic.cerrar()
+    _()
 
 
 def probar_trabajador(carpeta_falsos, motor):
@@ -286,9 +399,13 @@ def main():
             medir_rendimiento(motor)
     if toca("dispositivos"):
         dispositivos()
+    if toca("llamada") and os.environ.get("LEPTON_SUPRESS_SIN_AUDIO_REAL", "").strip() != "1":
+        salidas_llamada()
     if args.falsos and toca("trabajador"):
         probar_trabajador(args.falsos, "liviano")
         probar_trabajador(args.falsos, "calidad")
+        probar_trabajador_llamada("calidad")
+        probar_ambos(args.falsos)
     if not args.sin_ventana and toca("ventana"):
         ventana()
 

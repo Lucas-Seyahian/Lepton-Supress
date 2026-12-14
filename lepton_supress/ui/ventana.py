@@ -30,6 +30,12 @@ aparece, le pide al servicio reabrir() para pasarse a él. No se hace durante
 una calibración ni con la prueba "escucharme" (se espera a que terminen). La
 elección guardada (Config.microfono) nunca se cambia sola.
 
+"Limpiar lo que escucho" (solo si se le pasa un `servicio_llamada`; ver
+ui/llamada.py y lepton_supress/llamada): tarjeta propia debajo de la del
+micrófono, con su ítem en la bandeja. Es independiente del micrófono (otro
+proceso). Al tocar "Salir" con esa función prendida se avisa antes (con
+"Cancelar"); cerrar la ventana con la X no avisa (sigue en la bandeja).
+
 Actualizaciones (solo si se le pasa un `actualizador`; ver ui/actualizar.py y
 actualizaciones.py): un rato después de abrir (con --bandeja, después de la
 espera inicial) y después una vez cada 24 horas, revisa en un hilo aparte si hay
@@ -52,7 +58,7 @@ from typing import Optional
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QGuiApplication
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFrame,
-                               QGridLayout, QHBoxLayout, QLabel, QPushButton,
+                               QGridLayout, QHBoxLayout, QLabel, QMessageBox, QPushButton,
                                QRadioButton, QScrollArea, QSizePolicy, QSlider,
                                QToolButton, QVBoxLayout, QWidget)
 
@@ -197,6 +203,9 @@ INTERVALO_REVISION = 24 * 3600.0   # después, una vez por día
 REINTENTO_REVISION = 3600.0        # si la revisión automática falló (sin internet, etc.)
 TIC_ACTUALIZACIONES = 3600.0       # cada cuánto se mira si ya toca revisar o volver a avisar
 
+NOTA_SALIDA_PASO = ("«{nombre}» es el parlante de paso de «Limpiar lo que escucho»: no se "
+                    "puede usar también acá. Apagá «Limpiar lo que escucho» o elegí otra salida.")
+
 AVISO_BANDEJA_TITULO = "Lepton Supress sigue abierto"
 AVISO_BANDEJA_TEXTO = ("Cerraste la ventana, pero Lepton Supress sigue "
                        "funcionando junto al reloj. Para abrirlo o salir, "
@@ -264,8 +273,16 @@ class VentanaPrincipal(QWidget):
                  reloj=time.monotonic, actualizador=None,
                  demora_actualizaciones: Optional[float] = None,
                  tic_actualizaciones: float = TIC_ACTUALIZACIONES,
-                 reloj_actualizaciones=time.time):
+                 reloj_actualizaciones=time.time, servicio_llamada=None,
+                 intervalo_buscar_llamada: Optional[float] = None):
         super().__init__()
+        self.bandeja = None
+        # "Limpiar lo que escucho" (la tarjeta se arma en _armar si hay servicio).
+        self._servicio_llamada = servicio_llamada
+        self._intervalo_estado = intervalo_estado
+        self._intervalo_buscar_llamada = intervalo_buscar_llamada
+        self.tarjeta_llamada = None
+        self.dialogo_salir: Optional[QMessageBox] = None
         # Reloj de la espera del arranque con Windows (las pruebas le pasan uno falso).
         self._reloj = reloj
         # Demostración (--simulado): cartel permanente y título distinto, para
@@ -366,10 +383,12 @@ class VentanaPrincipal(QWidget):
             self.bandeja.pedir_microfono.connect(self.elegir_microfono)
             self.bandeja.pedir_actualizar.connect(self.actualizar_dispositivos)
             self.bandeja.pedir_modo.connect(self.elegir_modo)
-            self.bandeja.pedir_salir.connect(self.salir)
+            self.bandeja.pedir_salir.connect(self.pedir_salir_usuario)
+            self.bandeja.pedir_alternar_llamada.connect(self.alternar_llamada)
             self.bandeja.pedir_nueva_version.connect(self.abrir_actualizacion)
             self.bandeja.poner_modo(self.cfg.modo)
             self._bandeja_microfonos()
+            self._bandeja_llamada()
             self.bandeja.mostrar()
 
         self._refrescar_inicio()
@@ -553,6 +572,16 @@ class VentanaPrincipal(QWidget):
         self.panel_conexion.probar_escuchandome.connect(self.abrir_probar)
         capa.addWidget(self.panel_conexion)
 
+        # --- Limpiar lo que escucho (lo que llega de la llamada) ------
+        if self._servicio_llamada is not None:
+            from lepton_supress.ui.llamada import TarjetaLlamada
+            kw = {} if self._intervalo_buscar_llamada is None else {
+                "intervalo_buscar": self._intervalo_buscar_llamada}
+            self.tarjeta_llamada = TarjetaLlamada(self, self._servicio_llamada,
+                                                  intervalo_estado=self._intervalo_estado, **kw)
+            self.tarjeta_llamada.cambio.connect(self._bandeja_llamada)
+            capa.addWidget(self.tarjeta_llamada)
+
         # --- Qué limpiar ----------------------------------------------
         t = Tarjeta("Qué limpiar")
         self.grupo_modo = QButtonGroup(self)
@@ -674,6 +703,11 @@ class VentanaPrincipal(QWidget):
         self.combo_salida.setMinimumContentsLength(20)
         self.combo_salida.activated.connect(self._salida_elegida)
         pa.addWidget(self.combo_salida)
+        self.nota_salida = QLabel()
+        self.nota_salida.setWordWrap(True)
+        self.nota_salida.setStyleSheet(f"color: {estilo.AVISO_ERROR[2]};")
+        self.nota_salida.setVisible(False)
+        pa.addWidget(self.nota_salida)
         pa.addWidget(QLabel("Motor de limpieza"))
         self.combo_motor = QComboBox()
         self.combo_motor.setAccessibleName("Motor de limpieza")
@@ -963,7 +997,18 @@ class VentanaPrincipal(QWidget):
                 error, inicio_windows.InicioNoDisponible) else INICIO_ERROR)
 
     def _salida_elegida(self, indice: int) -> None:
-        self.cambiar_salida(self.combo_salida.itemData(indice))
+        salida = self.combo_salida.itemData(indice)
+        paso = self.tarjeta_llamada.paso_en_uso() if self.tarjeta_llamada is not None else None
+        if salida and paso and contrato.buscar_nombre([salida], paso) is not None:
+            # El parlante de paso de "Limpiar lo que escucho" no puede ser también esta salida.
+            self._firma_salidas = None
+            self._llenar_salidas()              # vuelve a mostrar la que estaba
+            self.nota_salida.setText(NOTA_SALIDA_PASO.format(
+                nombre=nombre_visible(salida)))
+            self._visible(self.nota_salida, True)
+            return
+        self._visible(self.nota_salida, False)
+        self.cambiar_salida(salida)
 
     def cambiar_salida(self, salida: Optional[str]) -> None:
         """Cambia la salida (None = Automático) y reacomoda todo."""
@@ -982,7 +1027,8 @@ class VentanaPrincipal(QWidget):
             return self.dialogo_probar
         if self.dialogo_ayuda is not None and self.dialogo_ayuda.isVisible():
             self.dialogo_ayuda.close()
-        self.dialogo_probar = DialogoProbar(self.dispositivos, self)
+        excluir = self.tarjeta_llamada.paso_en_uso() if self.tarjeta_llamada is not None else None
+        self.dialogo_probar = DialogoProbar(self.dispositivos, self, excluir=excluir)
         self.dialogo_probar.accepted.connect(self._probar_aceptado)
         self.dialogo_probar.finished.connect(self._probar_cerrado)
         self.dialogo_probar.open()
@@ -1719,11 +1765,61 @@ class VentanaPrincipal(QWidget):
             self.bandeja.mensaje(AVISO_BANDEJA_TITULO, AVISO_BANDEJA_TEXTO)
             self._marcar_aviso_bandeja()
 
+    # ------------------------------------------------------------------
+    # Limpiar lo que escucho
+    # ------------------------------------------------------------------
+    def alternar_llamada(self) -> None:
+        """Ítem "Limpiar lo que escucho" de la bandeja: igual que tocar su interruptor."""
+        if self.tarjeta_llamada is not None and not self._saliendo:
+            self.tarjeta_llamada.alternar()
+            self._bandeja_llamada()
+
+    def _bandeja_llamada(self) -> None:
+        if self.bandeja is not None:
+            t = self.tarjeta_llamada
+            self.bandeja.poner_llamada(t is not None and t.prendida, visible=t is not None)
+
+    def pedir_salir_usuario(self) -> None:
+        """"Salir" del menú de la bandeja. Si "Limpiar lo que escucho" está prendido,
+        primero avisa (decisión del coordinador) y deja cancelar."""
+        if self._saliendo:
+            return
+        t = self.tarjeta_llamada
+        if t is None or not t.necesita_aviso_salir():
+            self.salir()
+            return
+        if self.dialogo_salir is not None:
+            self.dialogo_salir.raise_()
+            self.dialogo_salir.activateWindow()
+            return
+        from lepton_supress.ui.llamada import SALIR_NO, SALIR_SI, SALIR_TITULO
+        caja = QMessageBox(QMessageBox.Warning, SALIR_TITULO, t.texto_salir(),
+                           QMessageBox.NoButton, self if self.isVisible() else None)
+        caja.setWindowTitle(SALIR_TITULO)
+        caja.setWindowIcon(crear_icono("normal"))
+        si = caja.addButton(SALIR_SI, QMessageBox.AcceptRole)
+        no = caja.addButton(SALIR_NO, QMessageBox.RejectRole)
+        caja.setDefaultButton(no)
+        caja.setEscapeButton(no)
+        caja.boton_si, caja.boton_no = si, no
+        caja.finished.connect(lambda _r: self._salir_respondido(caja.clickedButton() is si))
+        self.dialogo_salir = caja
+        caja.open()
+
+    def _salir_respondido(self, salir: bool) -> None:
+        caja, self.dialogo_salir = self.dialogo_salir, None
+        if caja is not None:
+            caja.deleteLater()
+        if salir:
+            self.salir()
+
     def salir(self) -> None:
         """Detiene la limpieza, cierra el servicio y avisa que terminó."""
         if self._saliendo:
             return
         self._saliendo = True
+        if self.dialogo_salir is not None:
+            self.dialogo_salir.done(0)
         self._temporizador_sens.stop()
         self._temporizador_reintento.stop()
         self._temporizador_volver.stop()
@@ -1737,6 +1833,9 @@ class VentanaPrincipal(QWidget):
         if self.dialogo_ayuda is not None:
             self.dialogo_ayuda.close()
         self._guardar()
+        if self.tarjeta_llamada is not None:
+            # Primero la llamada: el parlante de paso vuelve a quedar como estaba.
+            self.tarjeta_llamada.cerrar()
         self.puente.detener()
         self.puente.cerrar(espera=5.0)
         if self.bandeja is not None:
