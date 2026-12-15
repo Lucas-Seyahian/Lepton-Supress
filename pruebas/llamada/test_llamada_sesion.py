@@ -67,7 +67,7 @@ def test_avisa_si_le_sacan_el_silencio_y_lo_vuelve_a_silenciar(tmp_path):
     api.estados[REALTEK] = False                 # alguien lo tocó en Windows
     s.revisar_silencio()
     assert s.silencio_quitado
-    assert any("le sacó el silencio" in a for a in s.avisos(s.revisar()))
+    assert any("Se volvió a activar el sonido" in a for a in s.avisos(s.revisar()))
     assert s.volver_a_silenciar() is None
     assert api.estados[REALTEK] is True and not s.silencio_quitado
     s.apagar()
@@ -89,6 +89,25 @@ def test_si_se_desconectan_los_auriculares_se_apaga_y_restaura(tmp_path):
     assert not m.activo
     assert "Se cortó el sonido" in s.error
     assert api.estados[REALTEK] is False
+
+
+def test_si_el_paso_desaparece_y_vuelve_al_apagar_no_queda_mudo(tmp_path):
+    """Caso 1 (1.2.1), por la sesión entera: el parlante de paso desaparece con la función
+    prendida, vuelve y se prende sola en el mismo proceso; al apagar tiene que volver a sonar."""
+    b, api, s = _sesion(tmp_path)
+    paso, aur = buscar(b.salidas, REALTEK), buscar(b.salidas, JABRA)
+    assert s.prender(paso, aur) is None
+    assert api.estados[REALTEK] is True
+    b.captura.roto = True                    # se cortó la escucha del parlante...
+    del api.estados[REALTEK]                 # ...porque desapareció de Windows
+    m = s.revisar()
+    assert not m.activo and "No pude sacarle el silencio" in s.error
+    assert os.path.exists(tmp_path / "marca.json")
+    api.estados[REALTEK] = True              # vuelve, todavía silenciado por Lepton Supress
+    assert s.prender(paso, aur) is None      # se prende sola (mismo proceso)
+    assert s.apagar() is None
+    assert api.estados[REALTEK] is False
+    assert not os.path.exists(tmp_path / "marca.json")
 
 
 def test_cerrar_restaura_y_cierra_el_backend(tmp_path):

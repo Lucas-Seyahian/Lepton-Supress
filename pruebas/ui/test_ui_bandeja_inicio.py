@@ -168,7 +168,7 @@ def test_menu_de_la_bandeja_textos(qapp, ruta_cfg):
         assert esperar(lambda: v.dispositivos is not None)
         b = v.bandeja
         assert _textos(b.menu) == ["Abrir Lepton Supress", "Limpiar mi micrófono",
-                                   "Micrófono", "Qué limpiar", "Salir"]
+                                   "Mi micrófono", "Qué limpiar de mi voz", "Salir"]
         assert b.accion_alternar.isCheckable()
         assert esperar(lambda: len(b.acciones_microfono) > 1)
         assert _textos(b.menu_microfono) == [

@@ -22,14 +22,14 @@ from lepton_supress.audio.dispositivos import DispositivoCrudo
 # Listas de dispositivos simuladas
 # ----------------------------------------------------------------------------
 JABRA_MIC = "Micrófono de los auriculares con micrófono (3- Jabra EVOLVE 20 MS)"
-AIRPODS_MIC = "Auriculares con micrófono (AirPods Pro de Lucas Seyahian - Find My)"
+AIRPODS_MIC = "Auriculares con micrófono (AirPods Pro de Ana Pérez - Find My)"
 REALTEK_MIC = "Micrófono (Realtek(R) Audio)"
 NVIDIA_MIC = "Micrófono (NVIDIA Broadcast)"
 SYNCMASTER = "SyncMaster (HD Audio Driver for Display Audio)"
 JABRA_SAL = "Audífono de los auriculares con micrófono (3- Jabra EVOLVE 20 MS)"
 NVIDIA_SAL = "Speakers (NVIDIA Broadcast)"
 REALTEK_SAL = "Altavoces (Realtek(R) Audio)"
-AIRPODS_SAL = "Auriculares (AirPods Pro de Lucas Seyahian - Find My)"
+AIRPODS_SAL = "Auriculares (AirPods Pro de Ana Pérez - Find My)"
 CABLE_IN = "CABLE Input (VB-Audio Virtual Cable)"
 CABLE_OUT = "CABLE Output (VB-Audio Virtual Cable)"
 

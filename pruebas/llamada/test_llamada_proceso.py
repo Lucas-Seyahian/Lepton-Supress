@@ -214,6 +214,57 @@ def test_cliente_si_no_puede_abrir_el_sonido_sigue_vivo_y_reintenta(tmp_path, mo
         c.cerrar()
 
 
+# ---------------------------------------------------------------------------
+# Caso 2 de la revisión (1.2.1): parlante mudo de una vez anterior, sin proceso
+# ---------------------------------------------------------------------------
+def _cliente_con_marca(tmp_path):
+    """Quedó la marca de una vez anterior (por ejemplo, se apagó la PC con la función
+    prendida) y el parlante sigue silenciado. API de volumen simulada y compartida."""
+    api = S.ApiVolumenSimulada({S.PARLANTES: True, S.AURICULARES: False})
+    marca = tmp_path / "marca.json"
+    marca.write_text(json.dumps({"nombre": S.PARLANTES, "estaba_silenciado": False}),
+                     encoding="utf-8")
+    c = ClienteLlamada(fabrica_backend=S.fabrica_backend_simulado, fabrica_api=lambda: api,
+                       fabrica_cadena=FabricaFalsa(), ruta_marca=str(marca),
+                       ruta_informe=str(tmp_path / "informe.txt"), prioridad=None,
+                       quitar_freno_energia=False, mmcss=False)
+    return c, api, marca
+
+
+def test_al_abrir_devuelve_el_sonido_pendiente_sin_lanzar_el_proceso(tmp_path):
+    c, api, marca = _cliente_con_marca(tmp_path)
+    try:
+        msg = c.restaurar_pendiente()
+        assert msg and "devolví el sonido" in msg
+        assert api.leer_silencio(S.PARLANTES) is False
+        assert not marca.exists()
+        assert c._proceso is None                        # no hizo falta prender nada
+        assert c.estado().aviso_info == msg              # la tarjeta lo muestra
+        assert c.restaurar_pendiente() is None           # ya no queda nada
+    finally:
+        c.cerrar()
+
+
+def test_apagar_sin_proceso_devuelve_el_sonido_pendiente(tmp_path):
+    """La función quedó esperando los auriculares (sin proceso) y la persona la apaga."""
+    c, api, marca = _cliente_con_marca(tmp_path)
+    try:
+        c.apagar()
+        assert api.leer_silencio(S.PARLANTES) is False
+        assert not marca.exists()
+        assert c._proceso is None
+    finally:
+        c.cerrar()
+
+
+def test_no_restaura_mientras_el_proceso_tiene_el_parlante_silenciado(cliente, tmp_path):
+    cliente.prender(S.PARLANTES, S.AURICULARES, "calidad", False)
+    assert esperar(lambda: cliente.estado().activo, 30)
+    assert (tmp_path / "marca.json").exists()
+    assert cliente.restaurar_pendiente() is None
+    assert (tmp_path / "marca.json").exists()            # sigue a cargo del proceso
+
+
 def test_el_proceso_lanzado_hereda_la_prohibicion_de_audio_real():
     assert os.environ.get(S.VARIABLE_SIN_AUDIO_REAL) == "1"
     with pytest.raises(RuntimeError):

@@ -5,9 +5,9 @@ Menú (clic derecho):
     Abrir Lepton Supress
     Limpiar mi micrófono            (tildable)
     Limpiar lo que escucho          (tildable; lo que llega de la llamada)
-    Micrófono  >  Automático (el que usa Windows) / cada micrófono real /
-                  Actualizar lista
-    Qué limpiar  >  Solo ruido / Ruido y voces de fondo
+    Mi micrófono  >  Automático (el que usa Windows) / cada micrófono real /
+                     Actualizar lista
+    Qué limpiar de mi voz  >  Solo ruido / Ruido y voces de fondo
     Actualizar a la versión X…      (solo si hay una versión nueva para avisar)
     Salir
 
@@ -38,6 +38,7 @@ VARIANTE_DE = {
     "limpiando": "limpiando",
     "sin_limpiar": "aviso",
     "error": "error",
+    "prueba": "aviso",      # modo prueba: la voz limpia no va a las llamadas
 }
 
 
@@ -77,7 +78,7 @@ class Bandeja(QObject):
         self.accion_llamada.triggered.connect(lambda _c: self.pedir_alternar_llamada.emit())
 
         # Submenú Micrófono (se rearma cuando llega la lista).
-        self.menu_microfono = QMenu("Micrófono", self.menu)
+        self.menu_microfono = QMenu("Mi micrófono", self.menu)
         self.menu_microfono.setToolTipsVisible(True)
         self.grupo_microfono = QActionGroup(self.menu_microfono)
         self.grupo_microfono.setExclusive(True)
@@ -88,7 +89,7 @@ class Bandeja(QObject):
         self._firma_microfonos = None
 
         # Submenú Qué limpiar.
-        self.menu_modo = QMenu("Qué limpiar", self.menu)
+        self.menu_modo = QMenu("Qué limpiar de mi voz", self.menu)
         grupo_modo = QActionGroup(self.menu_modo)
         grupo_modo.setExclusive(True)
         self.accion_ruido = QAction("Solo ruido", self.menu_modo)
@@ -122,6 +123,8 @@ class Bandeja(QObject):
         self.icono.messageClicked.connect(self._globo_tocado)
         self.tipo_ultimo_globo = ""
         self.variante = "apagado"
+        self._tip_microfono = ""          # texto del ícono: parte del micrófono
+        self._tip_llamada: Optional[str] = None   # y de "Limpiar lo que escucho"
         self.poner_microfonos([], None)
         self.poner_situacion("apagado", False)
         self.poner_llamada(False, visible=False)
@@ -156,20 +159,34 @@ class Bandeja(QObject):
         tip = f"{self.nombre} — {texto or situacion}"
         if microfono:
             tip += f" · {microfono}"
-        if len(tip) > LARGO_TOOLTIP:
-            tip = tip[:LARGO_TOOLTIP - 1] + "…"
-        self.icono.setToolTip(tip)
+        self._tip_microfono = tip
+        self._poner_tip()
         self.accion_alternar.setChecked(bool(encendido))
         self.accion_alternar.setEnabled(bool(puede_encender) or bool(encendido))
 
-    def poner_llamada(self, prendido: bool, visible: bool = True) -> None:
-        """Tilde de "Limpiar lo que escucho" (fuera del menú si la app no tiene esa función)."""
+    def _poner_tip(self) -> None:
+        """Texto del ícono: lo del micrófono y, si está la función, lo que se escucha."""
+        tip = self._tip_microfono
+        if self._tip_llamada:
+            tip += f" · {self._tip_llamada}"
+        if len(tip) > LARGO_TOOLTIP:
+            tip = tip[:LARGO_TOOLTIP - 1] + "…"
+        self.icono.setToolTip(tip)
+
+    def poner_llamada(self, prendido: bool, visible: bool = True,
+                      texto: Optional[str] = None) -> None:
+        """Tilde de "Limpiar lo que escucho" (fuera del menú si la app no tiene esa función).
+        `texto`: su estado para el texto del ícono (por ejemplo «Lo que escucho: limpiando»)."""
         esta = self.accion_llamada in self.menu.actions()
         if visible and not esta:
             self.menu.insertAction(self.menu_microfono.menuAction(), self.accion_llamada)
         elif not visible and esta:
             self.menu.removeAction(self.accion_llamada)
         self.accion_llamada.setChecked(bool(prendido))
+        nuevo = texto if visible else None
+        if nuevo != self._tip_llamada:
+            self._tip_llamada = nuevo
+            self._poner_tip()
 
     def poner_modo(self, modo: str) -> None:
         (self.accion_voces if modo == MODO_RUIDO_Y_VOCES else self.accion_ruido).setChecked(True)

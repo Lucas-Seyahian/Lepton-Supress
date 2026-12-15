@@ -152,11 +152,21 @@ guardar(v, "02_preparando")
 
 # 3. Limpiando (con voces de fondo y calibración, para ver el paso de voz).
 #    Micrófono virtual renombrado a «Lepton Supress», como lo quiere el dueño.
+#    Como en una instalación de verdad: la casilla «Abrir Lepton Supress al prender la
+#    computadora» se ve marcada y habilitada (solo se simula la LECTURA; no se toca el registro).
+from lepton_supress.ui import inicio_windows as _iw  # noqa: E402
+_iw_instalada, _iw_leer = _iw.esta_instalada, _iw.leer
+_iw.esta_instalada = lambda: True
+_iw.leer = lambda: _iw.EstadoInicio(registrado=True, comando="LeptonSupress.exe")
 v = ventana(cfg=calibrado, nombre_virtual="Lepton Supress")
 v.encender()
 esperar(lambda: v.situacion == "limpiando")
 esperar(lambda: v.estado is not None and v.estado.compuerta_abierta is True)
+esperar(lambda: v.tarjeta_llamada.salidas is not None)
+v.tarjeta_llamada.mostrar_aparatos(False)     # como queda con los aparatos ya elegidos
+pausa(0.3)
 guardar(v, "03_limpiando")
+_iw.esta_instalada, _iw.leer = _iw_instalada, _iw_leer
 
 # 4. Error al iniciar
 v = ventana("error_inicio")
@@ -319,11 +329,14 @@ guardar(d, "18d_ayuda_ya_tenes_la_ultima")
 v = ventana(bandeja=True)
 t = v.tarjeta_llamada
 esperar(lambda: t.salidas is not None)
-guardar(t, "19_llamada_apagada")
+guardar(t, "19_llamada_apagada")          # la primera vez: el plegable viene abierto
 t.prender()
 esperar(lambda: t.situacion == "limpiando")
 pausa(0.5)
-guardar(t, "19b_llamada_limpiando")
+guardar(t, "19b_llamada_limpiando")       # prendida: "para cambiar de aparato, primero apagá"
+t.mostrar_aparatos(False)
+pausa(0.3)
+guardar(t, "19g_llamada_plegada")
 t.mostrar_avanzadas(True)
 pausa(0.5)
 guardar(t, "19c_llamada_avanzadas")

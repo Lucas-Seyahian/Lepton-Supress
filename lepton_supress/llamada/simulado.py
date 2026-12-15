@@ -264,6 +264,10 @@ class ServicioLlamadaSimulado:
         self.ordenes.append(("silenciar",))
         self.silencio_quitado = False
 
+    def restaurar_pendiente(self):
+        self.ordenes.append(("restaurar",))
+        return None
+
     # ---- ayudas para las pruebas
     def desconectar(self, nombre, corte="auriculares"):
         """Saca un aparato de la lista; si estaba en uso, se apaga como el de verdad."""

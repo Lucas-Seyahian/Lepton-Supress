@@ -13,6 +13,10 @@ Igual que audio/cliente.py (el del micrófono), pero para la llamada:
     tenía prendido, se vuelve a abrir solo. Si se cae muchas veces seguidas
     (REINICIOS_MAXIMOS en VENTANA_REINICIOS segundos), se deja de intentar y se
     avisa.
+  - Sin proceso andando (al abrir la app, o al apagar mientras esperaba un
+    aparato), restaurar_pendiente() devuelve el sonido a un parlante que quedó
+    silenciado de una vez anterior (por ejemplo, si se apagó la computadora con
+    la función prendida).
 
 Los métodos pueden tardar (lanzar o cerrar el proceso, leer la lista): la
 ventana los llama desde un hilo aparte (ui/puente_llamada.py).
@@ -67,6 +71,7 @@ class ClienteLlamada:
         self._caidas: List[float] = []
         self._reinicios = 0
         self._aviso_caida: Optional[str] = None
+        self._aviso_restaurado: Optional[str] = None   # lo que hizo restaurar_pendiente()
         self._backend_local = None
         self._api_local = None
         self.pid_trabajador: Optional[int] = None
@@ -106,6 +111,7 @@ class ClienteLlamada:
             self._pedido = (paso, auriculares, motor, bool(sin_limpiar))
             self._caidas.clear()
             self._aviso_caida = None
+            self._aviso_restaurado = None
             if not self._asegurar_trabajador():
                 return
             self._estado = replace(self._estado, arrancando=True, error=None, corte=None)
@@ -116,13 +122,45 @@ class ClienteLlamada:
         with self._candado:
             self._pedido = None
             self._aviso_caida = None
+            habia_proceso = self._proceso is not None
         self._cerrar_trabajador()
+        if not habia_proceso:
+            # Sin proceso (por ejemplo, estaba esperando los auriculares): si quedó un
+            # parlante silenciado de una vez anterior, se le devuelve el sonido acá.
+            self.restaurar_pendiente()
         with self._candado:
             if not self._cerrado:
                 aviso = self._estado.error if self._estado.error and not self._estado.activo \
                     and not self._estado.corte else None
                 self._estado = EstadoLlamada(motor=self._estado.motor, error=aviso,
                                              reinicios=self._reinicios)
+
+    def restaurar_pendiente(self) -> Optional[str]:
+        """Si una vez anterior quedó un parlante silenciado (Lepton Supress se cerró de golpe,
+        se apagó la computadora con la función prendida...), le devuelve el sonido.
+
+        Solo cuando NO hay proceso de la llamada andando (si lo hay, ese parlante lo tiene
+        silenciado a propósito). Lo llaman la ventana al abrir (por el puente, sin trabarla)
+        y apagar() cuando no había proceso. Devuelve el texto para mostrar, o None.
+        """
+        with self._candado:
+            if self._cerrado or self._vivo():
+                return None
+            try:
+                from lepton_supress.llamada.silencio import GuardiaSilencio
+                if self._api_local is None:
+                    self._api_local = self._crear_api()
+                if self._api_local is None:
+                    return None
+                # Con la ruta de fábrica se mira también la marca de la versión de prueba.
+                rutas_viejas = [] if self._opciones.ruta_marca else None
+                mensaje = GuardiaSilencio(self._api_local, self._opciones.ruta_marca,
+                                          rutas_viejas=rutas_viejas).restaurar_pendiente()
+            except Exception:  # noqa: BLE001 - se vuelve a intentar al prender o al abrir
+                return None
+            if mensaje:
+                self._aviso_restaurado = mensaje
+            return mensaje
 
     def cambiar_motor(self, motor: str) -> None:
         with self._candado:
@@ -144,6 +182,8 @@ class ClienteLlamada:
             e = replace(self._estado, reinicios=self._reinicios)
             if self._aviso_caida and not e.error:
                 e.aviso_info = self._aviso_caida
+            elif self._aviso_restaurado and not e.error and not e.aviso_info:
+                e.aviso_info = self._aviso_restaurado
             return e
 
     @property

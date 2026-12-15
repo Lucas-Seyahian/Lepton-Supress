@@ -44,7 +44,7 @@ MENSAJE_FALLA_CARGA = ("No se pudo preparar la limpieza. Tu voz está pasando SI
 # cuadro de 10 ms, la PC no llega a tiempo de forma sostenida.
 MS_POR_CUADRO_LENTO = 7.0
 MENSAJE_LENTO_CALIDAD = ("Esta computadora no llega a tiempo con «Mejor calidad». "
-                         "Probá «Liviano» en Opciones avanzadas.")
+                         "Probá «Liviano» en Ajustes › Opciones avanzadas (abajo de todo).")
 MENSAJE_LENTO_OTRO = ("Esta computadora no llega a tiempo con la limpieza. Cerrá "
                       "otros programas pesados y probá de nuevo.")
 

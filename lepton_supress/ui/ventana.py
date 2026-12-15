@@ -33,8 +33,14 @@ elección guardada (Config.microfono) nunca se cambia sola.
 "Limpiar lo que escucho" (solo si se le pasa un `servicio_llamada`; ver
 ui/llamada.py y lepton_supress/llamada): tarjeta propia debajo de la del
 micrófono, con su ítem en la bandeja. Es independiente del micrófono (otro
-proceso). Al tocar "Salir" con esa función prendida se avisa antes (con
+proceso). Al tocar "Salir" con esa función prendida, o mientras se limpia el
+micrófono hacia el micrófono virtual, se avisa antes (un solo aviso, con
 "Cancelar"); cerrar la ventana con la X no avisa (sigue en la bandeja).
+
+Desde la 1.2.1 el modo prueba se muestra como alerta (cartel naranja, estado
+«Modo prueba» y el ícono de la bandeja con aviso), no sobrevive a cerrar la app
+(al abrir, la salida vuelve a "Automático") y la lista "Salida" ya no ofrece
+los aparatos virtuales de otros programas.
 
 Actualizaciones (solo si se le pasa un `actualizador`; ver ui/actualizar.py y
 actualizaciones.py): un rato después de abrir (con --bandeja, después de la
@@ -172,20 +178,41 @@ INICIO_DESACTIVADO_WINDOWS = ("Está desactivado desde el Administrador de tarea
 INICIO_DEMO = "No disponible en la demostración."
 INICIO_ERROR = "No se pudo cambiar esta opción. Probá de nuevo."
 # Textos del modo prueba (la salida es una salida real, no el micrófono virtual).
+# Desde la 1.2.1 nunca dice "Limpiando" en verde: la llamada NO recibe la voz.
 SITUACIONES_PRUEBA = {
     "pasa": ("Apagado: te escuchás sin limpiar", estilo.GRIS,
              "Prendé el interruptor para comparar con tu voz limpia."),
-    "limpiando": ("Limpiando", estilo.VERDE, "Te estás escuchando con la voz limpia."),
+    "limpiando": ("Modo prueba", estilo.NARANJA, "Te estás escuchando con la voz limpia."),
     "apagado": ("Apagado", estilo.GRIS, "Prendé el interruptor para escucharte con la voz limpia."),
 }
 TITULO_DEMO = "DEMOSTRACIÓN: no usa tu micrófono."
 TEXTO_DEMO = ("Los medidores son inventados. Para limpiar tu micrófono de verdad, "
               "abrí Lepton Supress normalmente.")
 
-PRUEBA_TITULO = "Modo prueba: te estás escuchando por «{salida}»"
-PRUEBA_TEXTO = ("Las llamadas no reciben tu voz limpia así. Usá auriculares: "
-                "con parlantes se produce acople (un pitido).")
-PRUEBA_BOTON = "Dejar de escucharme"
+# Cartel de alerta del modo prueba (la voz limpia sale por otro lado, no por el micrófono virtual).
+PRUEBA_TITULO = "Tu voz limpia NO está yendo a las llamadas"
+PRUEBA_TEXTO = ("Ahora sale por «{salida}». En Meet o Zoiper no te van a escuchar por "
+                "«{virtual}».")
+PRUEBA_ESCUCHANDOTE = ("Te estás escuchando por ahí: usá auriculares (con parlantes se produce "
+                       "acople, un pitido).")
+PRUEBA_BOTON = "Volver al micrófono virtual"
+# Ícono de la bandeja en modo prueba (variante "aviso", como cuando la voz sale sin limpiar).
+TEXTO_BANDEJA_PRUEBA = "Modo prueba: la llamada no recibe tu voz"
+
+# Nombre que se usa en los textos para el micrófono virtual cuando todavía no se sabe
+# cómo se llama en esta PC (es el que le pone el instalador).
+NOMBRE_VIRTUAL_TEXTOS = "Lepton Supress"
+
+# Lista "Salida" (Opciones avanzadas).
+SALIDA_CABLE = "Micrófono virtual «{nombre}» (recomendado)"
+SALIDA_CABLE_OTRA = "{corto} (otra entrada del micrófono virtual)"
+
+AYUDA_MICROFONO = ("Elegí tu micrófono de verdad (por ejemplo tus auriculares). «{virtual}» no "
+                   "aparece acá: ese es el que elegís en Meet o Zoiper.")
+
+# "Salir" (menú de la bandeja) mientras se limpia el micrófono hacia el micrófono virtual.
+SALIR_MICROFONO = ("Si salís, en Meet o Zoiper no te van a escuchar por «{virtual}» hasta que "
+                   "vuelvas a abrirlo.")
 
 EXPLICACION_SIN_CABLE = ("Primero hay que instalar el micrófono virtual "
                          "(mirá abajo).")
@@ -203,8 +230,9 @@ INTERVALO_REVISION = 24 * 3600.0   # después, una vez por día
 REINTENTO_REVISION = 3600.0        # si la revisión automática falló (sin internet, etc.)
 TIC_ACTUALIZACIONES = 3600.0       # cada cuánto se mira si ya toca revisar o volver a avisar
 
-NOTA_SALIDA_PASO = ("«{nombre}» es el parlante de paso de «Limpiar lo que escucho»: no se "
-                    "puede usar también acá. Apagá «Limpiar lo que escucho» o elegí otra salida.")
+NOTA_SALIDA_PASO = ("«{nombre}» es el parlante elegido en Meet o Zoiper para «Limpiar lo que "
+                    "escucho»: no se puede usar también acá. Apagá «Limpiar lo que escucho» o "
+                    "elegí otra salida.")
 
 AVISO_BANDEJA_TITULO = "Lepton Supress sigue abierto"
 AVISO_BANDEJA_TEXTO = ("Cerraste la ventana, pero Lepton Supress sigue "
@@ -294,6 +322,13 @@ class VentanaPrincipal(QWidget):
         if self.cfg.modo == MODO_APAGADO:      # la ventana enciende/apaga con el interruptor
             self.cfg.modo = MODO_RUIDO
         self.cfg.sensibilidad_db = max(SENS_MIN_DB, min(SENS_MAX_DB, float(self.cfg.sensibilidad_db)))
+        # El modo prueba no sobrevive a cerrar la app (desde la 1.2.1): si la salida guardada
+        # no es el micrófono virtual, se vuelve a "Automático (el micrófono virtual)" y se
+        # guarda así. (Si el cable no está instalado, se ve el aviso de siempre.)
+        salida_reseteada = bool(self.cfg.salida) and not es_cable(
+            Dispositivo(self.cfg.salida, self.cfg.salida))
+        if salida_reseteada:
+            self.cfg.salida = None
 
         # El interruptor arranca prendido si está marcado "Empezar a limpiar al abrir".
         self.encendido = bool(self.cfg.activar_al_abrir)
@@ -362,6 +397,8 @@ class VentanaPrincipal(QWidget):
         self.setWindowTitle(f"{NOMBRE_APP} (demostración)" if demostracion else NOMBRE_APP)
         self.setWindowIcon(crear_icono("normal"))
         self._armar()
+        if salida_reseteada:
+            self._guardar()
 
         kwargs = {}
         if intervalo_estado is not None:
@@ -436,7 +473,7 @@ class VentanaPrincipal(QWidget):
         nombres.addWidget(nombre)
         nombres.addWidget(de_lepton)
         self.boton_ayuda = QPushButton("Ayuda")
-        self.boton_ayuda.setToolTip("Cómo conectar Lepton Supress con Meet, Zoom o Teams")
+        self.boton_ayuda.setToolTip("Cómo conectar Lepton Supress con Meet, Zoom, Teams o Zoiper")
         self.boton_ayuda.clicked.connect(self.abrir_ayuda)
         enc.addWidget(logo, 0, Qt.AlignVCenter)
         enc.addLayout(nombres)
@@ -552,7 +589,7 @@ class VentanaPrincipal(QWidget):
         self.aviso_sin_limpiar = Aviso("alerta")
         self.aviso_servicio = Aviso("error")
         self.aviso_info = Aviso("info")       # Estado.aviso: anda, pero hay algo que contar
-        self.aviso_prueba = Aviso("info")     # modo prueba (cartel permanente)
+        self.aviso_prueba = Aviso("alerta")   # modo prueba (cartel permanente, naranja)
         self.aviso_prueba.accion.connect(self.dejar_de_escucharme)
         capa.addWidget(self.aviso_error)
         capa.addWidget(self.aviso_sin_limpiar)
@@ -583,7 +620,7 @@ class VentanaPrincipal(QWidget):
             capa.addWidget(self.tarjeta_llamada)
 
         # --- Qué limpiar ----------------------------------------------
-        t = Tarjeta("Qué limpiar")
+        t = Tarjeta("Qué limpiar de tu micrófono")
         self.grupo_modo = QButtonGroup(self)
         self.radio_ruido = QRadioButton("Solo ruido")
         self.radio_voces = QRadioButton("Ruido y voces de fondo")
@@ -669,6 +706,10 @@ class VentanaPrincipal(QWidget):
         self.combo_micro.setMinimumContentsLength(20)
         self.combo_micro.activated.connect(self._micro_elegido)
         t.capa.addWidget(self.combo_micro)
+        self.ayuda_microfono = QLabel(AYUDA_MICROFONO.format(virtual=NOMBRE_VIRTUAL_TEXTOS))
+        self.ayuda_microfono.setWordWrap(True)
+        self.ayuda_microfono.setObjectName("suave")
+        t.capa.addWidget(self.ayuda_microfono)
         self.check_al_abrir = QCheckBox("Empezar a limpiar al abrir Lepton Supress")
         self.check_al_abrir.toggled.connect(self._al_abrir_cambiado)
         t.capa.addWidget(self.check_al_abrir)
@@ -810,6 +851,14 @@ class VentanaPrincipal(QWidget):
     @property
     def modo_prueba(self) -> bool:
         return self.salida_de_prueba() is not None
+
+    def nombre_virtual_textos(self) -> str:
+        """Cómo nombrar al micrófono virtual en los textos nuevos: el nombre real en esta PC
+        si se sabe (normalmente «Lepton Supress»); si no, «Lepton Supress»."""
+        d = self.dispositivos
+        nombre = getattr(d, "nombre_microfono_virtual", None) if (
+            d is not None and d.hay_cable_virtual) else None
+        return nombre or NOMBRE_VIRTUAL_TEXTOS
 
     @property
     def puede_funcionar(self) -> Optional[bool]:
@@ -1419,11 +1468,14 @@ class VentanaPrincipal(QWidget):
             self.dialogo_ayuda.panel.poner_microfono_virtual(nombre_virtual)
             self.dialogo_ayuda.panel.poner_falta_cable(falta, prueba)
         self._visible(self.fila_probar, not prueba)
+        virtual = self.nombre_virtual_textos()
+        self.ayuda_microfono.setText(AYUDA_MICROFONO.format(virtual=virtual))
         if prueba:
             salida = self.salida_de_prueba()
-            self.aviso_prueba.mostrar(
-                PRUEBA_TITULO.format(salida=salida.nombre_corto or salida.nombre),
-                PRUEBA_TEXTO, PRUEBA_BOTON)
+            texto = PRUEBA_TEXTO.format(salida=salida.nombre_corto or salida.nombre,
+                                        virtual=virtual)
+            self.aviso_prueba.mostrar(PRUEBA_TITULO, f"{texto}\n{PRUEBA_ESCUCHANDOTE}",
+                                      PRUEBA_BOTON)
             self._ajustar_luego()
         elif not self.aviso_prueba.isHidden():
             self.aviso_prueba.ocultar()
@@ -1505,7 +1557,11 @@ class VentanaPrincipal(QWidget):
             self._ajustar_luego()
 
         if self.bandeja is not None:
-            self.bandeja.poner_situacion(sit, self.encendido, TEXTO_BANDEJA.get(sit, texto),
+            sit_bandeja, texto_bandeja = sit, TEXTO_BANDEJA.get(sit, texto)
+            if self.modo_prueba and sit not in ("error", "buscando"):
+                # La voz no va a las llamadas: el ícono no puede quedar "limpiando" en verde.
+                sit_bandeja, texto_bandeja = "prueba", TEXTO_BANDEJA_PRUEBA
+            self.bandeja.poner_situacion(sit_bandeja, self.encendido, texto_bandeja,
                                          self.microfono_en_uso(),
                                          puede_encender=bool(self.puede_funcionar))
 
@@ -1533,17 +1589,17 @@ class VentanaPrincipal(QWidget):
 
     # ------------------------------------------------------------------
     def _llenar_combo(self, combo: QComboBox, lista, elegido: Optional[str],
-                      texto_auto: str, marcar_cable: bool) -> None:
+                      texto_auto: str, texto_de=None) -> None:
+        """`texto_de(disp)`: texto especial para mostrar (o None = el de siempre)."""
         combo.blockSignals(True)
         combo.clear()
         combo.addItem(texto_auto, None)
         nombres = set()
         for disp in lista:
-            texto = disp.nombre_corto or disp.nombre
+            texto = (texto_de(disp) if texto_de is not None else None) \
+                or disp.nombre_corto or disp.nombre
             if disp.virtual_de_terceros:
                 texto += " (no recomendado)"
-            elif marcar_cable and disp.cable_virtual:
-                texto += " (micrófono virtual)"
             combo.addItem(texto, disp.nombre)
             i = combo.count() - 1
             tip = disp.nombre
@@ -1572,17 +1628,35 @@ class VentanaPrincipal(QWidget):
             return
         self._firma_micros = firma
         self._llenar_combo(self.combo_micro, lista, self.cfg.microfono,
-                           "Automático (el que usa Windows)", marcar_cable=False)
+                           "Automático (el que usa Windows)")
 
     def _llenar_salidas(self) -> None:
-        lista = self.dispositivos.salidas if self.dispositivos else []
-        firma = (tuple((d.nombre, d.nombre_corto, d.cable_virtual, d.virtual_de_terceros)
-                       for d in lista), self.cfg.salida)
+        # Los aparatos virtuales de otros programas (Krisp, NVIDIA Broadcast...) no se
+        # ofrecen (desde la 1.2.1): para escucharse no sirven y la llamada no recibiría la voz.
+        lista = [d for d in (self.dispositivos.salidas if self.dispositivos else [])
+                 if not d.virtual_de_terceros]
+        virtual = self.nombre_virtual_textos()
+        firma = (tuple((d.nombre, d.nombre_corto, d.cable_virtual) for d in lista),
+                 self.cfg.salida, virtual)
         if firma == self._firma_salidas:
             return
         self._firma_salidas = firma
+        # El cable: con el nombre que se ve en Meet o Zoiper. "CABLE Input" es la entrada
+        # principal (la que usa "Automático"); otra (por ejemplo "CABLE In 16ch") se aclara.
+        principal = next((d for d in lista if d.cable_virtual
+                          and re.search(r"\bCABLE Input\b", d.nombre, re.IGNORECASE)), None)
+        if principal is None:
+            principal = next((d for d in lista if d.cable_virtual), None)
+
+        def texto_de(d):
+            if not d.cable_virtual:
+                return None
+            if d is principal:
+                return SALIDA_CABLE.format(nombre=virtual)
+            return SALIDA_CABLE_OTRA.format(corto=d.nombre_corto or d.nombre)
+
         self._llenar_combo(self.combo_salida, lista, self.cfg.salida,
-                           "Automático (el micrófono virtual)", marcar_cable=True)
+                           "Automático (el micrófono virtual)", texto_de)
 
     # ==================================================================
     # Ventana, bandeja y salida
@@ -1777,15 +1851,34 @@ class VentanaPrincipal(QWidget):
     def _bandeja_llamada(self) -> None:
         if self.bandeja is not None:
             t = self.tarjeta_llamada
-            self.bandeja.poner_llamada(t is not None and t.prendida, visible=t is not None)
+            self.bandeja.poner_llamada(t is not None and t.prendida, visible=t is not None,
+                                       texto=t.texto_bandeja() if t is not None else None)
+
+    def limpiando_hacia_el_virtual(self) -> bool:
+        """¿Se está limpiando el micrófono y mandándolo al micrófono virtual? (Si se sale,
+        en las llamadas dejan de escuchar a la persona.)"""
+        return (self.encendido and self.andando and bool(self.hay_cable)
+                and not self.modo_prueba)
+
+    def texto_salir(self) -> Optional[str]:
+        """Aviso de "Salir" (None = no hace falta avisar): micrófono, llamada o las dos cosas."""
+        partes = []
+        if self.limpiando_hacia_el_virtual():
+            partes.append(SALIR_MICROFONO.format(virtual=self.nombre_virtual_textos()))
+        t = self.tarjeta_llamada
+        if t is not None and t.necesita_aviso_salir():
+            partes.append(t.texto_salir())
+        return "\n\n".join(partes) or None
 
     def pedir_salir_usuario(self) -> None:
-        """"Salir" del menú de la bandeja. Si "Limpiar lo que escucho" está prendido,
-        primero avisa (decisión del coordinador) y deja cancelar."""
+        """"Salir" del menú de la bandeja. Si se está limpiando el micrófono hacia el
+        micrófono virtual o "Limpiar lo que escucho" está prendido, primero avisa (un solo
+        aviso con las dos cosas) y deja cancelar. Cerrar con la X o el cierre desde afuera
+        (instalador, --salir) no preguntan."""
         if self._saliendo:
             return
-        t = self.tarjeta_llamada
-        if t is None or not t.necesita_aviso_salir():
+        texto = self.texto_salir()
+        if texto is None:
             self.salir()
             return
         if self.dialogo_salir is not None:
@@ -1793,7 +1886,7 @@ class VentanaPrincipal(QWidget):
             self.dialogo_salir.activateWindow()
             return
         from lepton_supress.ui.llamada import SALIR_NO, SALIR_SI, SALIR_TITULO
-        caja = QMessageBox(QMessageBox.Warning, SALIR_TITULO, t.texto_salir(),
+        caja = QMessageBox(QMessageBox.Warning, SALIR_TITULO, texto,
                            QMessageBox.NoButton, self if self.isVisible() else None)
         caja.setWindowTitle(SALIR_TITULO)
         caja.setWindowIcon(crear_icono("normal"))

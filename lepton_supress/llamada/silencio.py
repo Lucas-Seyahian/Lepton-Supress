@@ -357,6 +357,9 @@ class GuardiaSilencio:
             [] if ruta_marca else [ruta_marca_vieja()])
         self.nombre: Optional[str] = None          # dispositivo que tenemos a cargo
         self.estaba_silenciado: Optional[bool] = None
+        # Otros aparatos que quedaron silenciados por nosotros y todavía no se pudieron
+        # devolver (por ejemplo, el parlante desapareció de Windows): siguen en la marca.
+        self._otros: List[dict] = []
         self.ultimo_error: Optional[str] = None
 
     @property
@@ -365,14 +368,17 @@ class GuardiaSilencio:
 
     # ---------------------------------------------------------------- marca en disco
     def _escribir_marca(self) -> None:
-        os.makedirs(os.path.dirname(self.ruta_marca), exist_ok=True)
-        temporal = self.ruta_marca + ".tmp"
-        with open(temporal, "w", encoding="utf-8") as f:
-            json.dump({"nombre": self.nombre, "estaba_silenciado": self.estaba_silenciado}, f,
-                      ensure_ascii=False)
-        os.replace(temporal, self.ruta_marca)
+        datos = {"nombre": self.nombre, "estaba_silenciado": self.estaba_silenciado}
+        if self._otros:
+            datos["otros"] = list(self._otros)
+        _escribir(self.ruta_marca, datos)
 
     def _borrar_marca(self) -> None:
+        if self._otros:
+            # Quedan otros aparatos por devolver: la marca sigue, solo con ellos.
+            _escribir(self.ruta_marca, {"nombre": None, "estaba_silenciado": None,
+                                        "otros": list(self._otros)})
+            return
         try:
             os.remove(self.ruta_marca)
         except FileNotFoundError:
@@ -380,12 +386,43 @@ class GuardiaSilencio:
 
     # ---------------------------------------------------------------- acciones
     def silenciar(self, nombre: str) -> None:
-        """Silencia `nombre` recordando cómo estaba. Tira ErrorVolumen si no pudo."""
+        """Silencia `nombre` recordando cómo estaba. Tira ErrorVolumen si no pudo.
+
+        Si en disco quedó una marca pendiente (por ejemplo: el parlante desapareció de
+        Windows con la función prendida y no se le pudo devolver el sonido), se usa:
+          - del MISMO aparato: su "cómo estaba" es el verdadero (ahora está silenciado
+            porque lo silenció Lepton Supress, no la persona);
+          - de OTRO aparato: primero se le devuelve el sonido; si no se puede, se sigue
+            anotando para devolvérselo más adelante.
+        """
         if self.activa:
             if normalizar(self.nombre).lower() == normalizar(nombre).lower():
                 return
             self.restaurar()
-        original = self.api.leer_silencio(nombre)
+        original: Optional[bool] = None
+        otros: List[dict] = []
+        for p in _leer_pendientes(self.ruta_marca):
+            if normalizar(p["nombre"]).lower() == normalizar(nombre).lower():
+                if original is None:
+                    original = p["estaba_silenciado"]
+                continue
+            if p["estaba_silenciado"] is not False:
+                # Ya estaba silenciado por la persona (o no se sabe): no hay nada que
+                # devolverle y no se guarda (igual que _restaurar_marca).
+                continue
+            try:
+                self.api.poner_silencio(p["nombre"], False)
+            except Exception as e:  # noqa: BLE001 - se vuelve a intentar más adelante
+                self.ultimo_error = str(e)
+                otros.append(p)
+        self._otros = otros
+        if original is None:
+            try:
+                original = self.api.leer_silencio(nombre)
+            except Exception:
+                # No se toca este aparato; la marca queda solo con lo que falta devolver.
+                self._borrar_marca()
+                raise
         self.nombre, self.estaba_silenciado = nombre, original
         self._escribir_marca()          # antes de tocar nada: si se corta, se sabe qué restaurar
         if not original:
@@ -439,28 +476,72 @@ class GuardiaSilencio:
         return " ".join(mensajes) or None
 
     def _restaurar_marca(self, ruta: str) -> Optional[str]:
-        try:
-            with open(ruta, encoding="utf-8") as f:
-                datos = json.load(f)
-        except FileNotFoundError:
+        if not os.path.exists(ruta):
             return None
-        except (OSError, ValueError):
-            _borrar(ruta)
-            return None
-        nombre = datos.get("nombre") if isinstance(datos, dict) else None
-        original = datos.get("estaba_silenciado") if isinstance(datos, dict) else None
-        if not nombre or original is not False:
-            _borrar(ruta)               # no había nada que devolver
-            return None
-        try:
-            self.api.poner_silencio(nombre, False)
-        except Exception:  # noqa: BLE001
-            return (f"La vez anterior no se pudo devolver el sonido a «{nombre_corto(nombre)}». "
+        pendientes = _leer_pendientes(ruta)
+        mensajes, quedan = [], []
+        for p in pendientes:
+            nombre = p["nombre"]
+            if p["estaba_silenciado"] is not False:
+                continue                # no había nada que devolver
+            try:
+                self.api.poner_silencio(nombre, False)
+            except Exception:  # noqa: BLE001
+                quedan.append(p)
+                mensajes.append(
+                    f"La vez anterior no se pudo devolver el sonido a «{nombre_corto(nombre)}». "
                     "Si querés usar esos parlantes, sacale el silencio desde el ícono de "
                     "volumen de Windows.")
+                continue
+            mensajes.append(f"La vez anterior Lepton Supress se cerró sin avisar: le devolví el "
+                            f"sonido a «{nombre_corto(nombre)}».")
+        if not quedan:
+            _borrar(ruta)
+        elif len(quedan) != len(pendientes):
+            primero = quedan[0]
+            datos = {"nombre": primero["nombre"], "estaba_silenciado": primero["estaba_silenciado"]}
+            if quedan[1:]:
+                datos["otros"] = quedan[1:]
+            try:
+                _escribir(ruta, datos)
+            except OSError:
+                pass
+        return " ".join(mensajes) or None
+
+
+def _leer_pendientes(ruta: str) -> List[dict]:
+    """Aparatos anotados en la marca: [{"nombre", "estaba_silenciado"}]. [] si no hay o está rota.
+
+    Formato: {"nombre", "estaba_silenciado"} (el aparato a cargo) y, si quedaron otros sin
+    poder devolver, "otros": [{"nombre", "estaba_silenciado"}, ...]. La marca rota se borra.
+    """
+    try:
+        with open(ruta, encoding="utf-8") as f:
+            datos = json.load(f)
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError):
         _borrar(ruta)
-        return (f"La vez anterior Lepton Supress se cerró sin avisar: le devolví el sonido a "
-                f"«{nombre_corto(nombre)}».")
+        return []
+    if not isinstance(datos, dict):
+        _borrar(ruta)
+        return []
+    otros = datos.get("otros")
+    entradas = [datos] + ([o for o in otros if isinstance(o, dict)] if isinstance(otros, list) else [])
+    resultado = []
+    for d in entradas:
+        nombre, original = d.get("nombre"), d.get("estaba_silenciado")
+        if isinstance(nombre, str) and nombre.strip() and isinstance(original, bool):
+            resultado.append({"nombre": nombre, "estaba_silenciado": original})
+    return resultado
+
+
+def _escribir(ruta: str, datos: dict) -> None:
+    os.makedirs(os.path.dirname(ruta), exist_ok=True)
+    temporal = ruta + ".tmp"
+    with open(temporal, "w", encoding="utf-8") as f:
+        json.dump(datos, f, ensure_ascii=False)
+    os.replace(temporal, ruta)
 
 
 def _borrar(ruta: str) -> None:

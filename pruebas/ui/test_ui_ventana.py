@@ -292,7 +292,7 @@ def test_sin_cable_virtual_muestra_instructivo(crear_ventana, monkeypatch):
     assert esperar(lambda: v.dispositivos is not None)
     assert visible(v, v.panel_conexion)
     textos = " ".join(l.text() for l in v.panel_conexion.findChildren(QLabel))
-    assert "Cómo conectar Lepton Supress con Meet, Zoom o Teams" in textos
+    assert "Cómo conectar Lepton Supress con Meet, Zoom, Teams o Zoiper" in textos
     assert "VB-Audio" in textos and "donationware" in textos
     assert "https://vb-audio.com/Cable/" in textos
     # Antes de instalarlo se nombran los dos nombres posibles del micrófono virtual.
@@ -327,6 +327,43 @@ def test_ayuda_siempre_disponible(crear_ventana, monkeypatch):
     d.close()
 
 
+def test_ayuda_con_lo_que_escucho_y_la_guia(crear_ventana, monkeypatch, tmp_path):
+    pdf = tmp_path / ayuda.NOMBRE_GUIA
+    pdf.write_bytes(b"%PDF-1.4")
+    abiertos = []
+    monkeypatch.setattr(ayuda, "ruta_guia", lambda: str(pdf))
+    monkeypatch.setattr(ayuda, "abrir_archivo", lambda ruta: abiertos.append(ruta))
+    v, s = crear_ventana()
+    v.show()
+    v.boton_ayuda.click()
+    d = v.dialogo_ayuda
+    assert d.panel.titulo.text() == "Cómo conectar Lepton Supress con Meet, Zoom, Teams o Zoiper"
+    assert "Limpiar lo que escucho:" in d.texto_llamada.text()
+    assert "en Meet o Zoiper elegí como parlante el que dice la tarjeta" in d.texto_llamada.text()
+    assert d.boton_guia.text() == "Abrir la guía completa" and visible(d, d.boton_guia)
+    d.boton_guia.click()
+    assert abiertos == [str(pdf)]
+    d.close()
+
+
+def test_ayuda_sin_guia_no_muestra_el_boton(crear_ventana, monkeypatch):
+    monkeypatch.setattr(ayuda, "ruta_guia", lambda: None)
+    v, s = crear_ventana()
+    v.show()
+    v.boton_ayuda.click()
+    d = v.dialogo_ayuda
+    assert not d.boton_guia.isVisibleTo(d)
+    d.close()
+
+
+def test_ruta_de_la_guia_instalada_o_del_proyecto():
+    import os
+    ruta = ayuda.ruta_guia()
+    raiz = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(ayuda.__file__))))
+    esperada = os.path.join(raiz, "guia", ayuda.NOMBRE_GUIA)
+    assert ruta == (esperada if os.path.isfile(esperada) else None)
+
+
 class ServicioQueFalla(simulado.ServicioSimulado):
     def iniciar(self, cfg):
         raise RuntimeError("se cayó el proceso de audio")
@@ -358,8 +395,15 @@ def test_lista_de_microfonos_y_eleccion(crear_ventana, ruta_cfg):
     assert "Krisp Microphone (no recomendado)" in textos
     assert "Auriculares Jabra" in textos
     salidas = [v.combo_salida.itemText(i) for i in range(v.combo_salida.count())]
-    assert "CABLE Input (micrófono virtual)" in salidas
-    assert "Krisp Speaker (no recomendado)" in salidas
+    # El cable con el nombre que se elige en Meet o Zoiper; la otra entrada, aclarada.
+    assert "Micrófono virtual «CABLE Output» (recomendado)" in salidas
+    assert "CABLE In 16ch (otra entrada del micrófono virtual)" in salidas
+    # Los aparatos virtuales de otros programas ya no se ofrecen como salida.
+    assert not any("Krisp" in x for x in salidas)
+    # Debajo de la lista de micrófonos se explica que el virtual no aparece ahí.
+    assert v.ayuda_microfono.text() == (
+        "Elegí tu micrófono de verdad (por ejemplo tus auriculares). «CABLE Output» no "
+        "aparece acá: ese es el que elegís en Meet o Zoiper.")
 
     v.encender()
     i = textos.index("Auriculares Jabra")
@@ -578,7 +622,7 @@ def test_modo_prueba_sin_micrófono_virtual(crear_ventana, ruta_cfg):
     assert d is not None and d.isVisible()
     textos = [r.text() for r in d.opciones]
     assert "Auriculares Jabra" in textos and "Altavoces de la PC" in textos
-    assert "Krisp Speaker (no recomendado)" in textos
+    assert not any("Krisp" in t for t in textos)           # nada virtual de otros programas
     assert all(not r.isChecked() for r in d.opciones)      # nada preseleccionado
     assert not d.boton_aceptar.isEnabled()
     textos_dialogo = " ".join(l.text() for l in d.findChildren(QLabel))
@@ -596,18 +640,26 @@ def test_modo_prueba_sin_micrófono_virtual(crear_ventana, ruta_cfg):
     inicio = [c for c in s.llamadas if c[0] == "iniciar"][0][1]
     assert inicio.modo == MODO_APAGADO and inicio.salida == JABRA
     assert visible(v, v.aviso_prueba)
-    assert "Auriculares Jabra" in v.aviso_prueba.titulo.text()
+    # Cartel de ALERTA (naranja): la voz limpia no va a las llamadas.
+    assert v.aviso_prueba.tipo == "alerta"
+    assert v.aviso_prueba.titulo.text() == "Tu voz limpia NO está yendo a las llamadas"
+    assert v.aviso_prueba.texto.text().startswith(
+        "Ahora sale por «Auriculares Jabra». En Meet o Zoiper no te van a escuchar por "
+        "«Lepton Supress».")
     assert "acople" in v.aviso_prueba.texto.text()
+    assert v.aviso_prueba.boton.text() == "Volver al micrófono virtual"
     assert not visible(v, v.panel_conexion.bloque_probar)
     assert esperar(lambda: v.situacion == "pasa")
     assert v.etiqueta_estado.text() == "Apagado: te escuchás sin limpiar"
 
     v.interruptor.click()
     assert esperar(lambda: v.situacion == "limpiando")
+    # Nunca "Limpiando" en verde en modo prueba.
+    assert v.etiqueta_estado.text() == "Modo prueba"
     assert "CABLE Output" not in v.explicacion.text()
     assert "voz limpia" in v.explicacion.text()
 
-    # Dejar de escucharme: vuelve a "Automático" y, sin cable, se detiene.
+    # Volver al micrófono virtual: vuelve a "Automático" y, sin cable, se detiene.
     v.aviso_prueba.boton.click()
     assert v.cfg.salida is None
     assert contrato.cargar_config(ruta_cfg).salida is None
@@ -666,12 +718,25 @@ def test_probar_desde_la_ayuda(crear_ventana):
     v.dialogo_probar.reject()
 
 
-def test_modo_prueba_guardado_arranca_al_abrir(crear_ventana, ruta_cfg):
+def test_modo_prueba_no_sobrevive_a_cerrar_la_app(crear_ventana, ruta_cfg):
+    """Desde la 1.2.1: si quedó guardada una salida que no es el micrófono virtual, al
+    abrir se vuelve a "Automático" (y se guarda). Sin cable, se ve el aviso de siempre."""
     contrato.guardar_config(Config(salida=JABRA), ruta_cfg)
     v, s = crear_ventana("sin_cable")
-    assert esperar(lambda: "iniciar" in nombres_llamadas(s))
-    assert v.interruptor.isEnabled()
-    assert esperar(lambda: v.situacion == "pasa")
+    assert v.cfg.salida is None and not v.modo_prueba
+    assert contrato.cargar_config(ruta_cfg).salida is None
+    assert esperar(lambda: v.dispositivos is not None)
+    esperar(lambda: False, 0.3)
+    assert "iniciar" not in nombres_llamadas(s)
+    assert not v.interruptor.isEnabled()
+
+
+def test_salida_guardada_al_cable_se_respeta_al_abrir(crear_ventana, ruta_cfg):
+    cable = "CABLE In 16ch (VB-Audio Virtual Cable)"
+    contrato.guardar_config(Config(salida=cable), ruta_cfg)
+    v, s = crear_ventana()
+    assert v.cfg.salida == cable
+    assert contrato.cargar_config(ruta_cfg).salida == cable
 
 
 def test_probar_escuchandome_siempre_disponible_con_cable(crear_ventana):

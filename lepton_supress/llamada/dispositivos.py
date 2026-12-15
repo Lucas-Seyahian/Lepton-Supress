@@ -161,10 +161,11 @@ def sugerir_auriculares(salidas: List[Salida], paso: Optional[Salida]) -> Option
 # ----------------------------------------------------------------------------
 # Mensajes para la persona (sin jerga)
 # ----------------------------------------------------------------------------
-MENSAJE_FALTA_PASO = "Elegí el parlante de paso."
+MENSAJE_FALTA_PASO = "Elegí el parlante que vas a usar en Meet o Zoiper."
 MENSAJE_FALTA_AURICULARES = "Elegí tus auriculares."
-MENSAJE_MISMO = ("El parlante de paso y tus auriculares no pueden ser el mismo aparato: "
-                 "el sonido daría vueltas sin fin. Elegí otro en «Mis auriculares».")
+MENSAJE_MISMO = ("El parlante elegido en Meet o Zoiper y tus auriculares no pueden ser el mismo "
+                 "aparato: el sonido daría vueltas sin fin. Elegí otro en «Dónde escuchás la "
+                 "llamada limpia».")
 
 
 def mensaje_auriculares_virtuales(s: Salida) -> str:
@@ -177,15 +178,15 @@ def mensaje_auriculares_virtuales(s: Salida) -> str:
 
 def mensaje_paso_virtual(s: Salida) -> str:
     if s.cable_virtual:
-        return (f"«{s.nombre_corto}» es el micrófono virtual de Lepton Supress: no se puede "
-                "usar como parlante de paso. Elegí los parlantes de la computadora.")
-    return (f"«{s.nombre_corto}» es un aparato virtual de otro programa: no se puede usar "
-            "como parlante de paso. Elegí los parlantes de la computadora.")
+        return (f"«{s.nombre_corto}» es el micrófono virtual de Lepton Supress: no sirve como "
+                "parlante para Meet o Zoiper. Elegí los parlantes de la computadora.")
+    return (f"«{s.nombre_corto}» es un aparato virtual de otro programa: no sirve como "
+            "parlante para Meet o Zoiper. Elegí los parlantes de la computadora.")
 
 
 def mensaje_sin_loopback(s: Salida) -> str:
     return (f"No puedo escuchar lo que llega a «{s.nombre_corto}». "
-            "Elegí otro parlante de paso.")
+            "Elegí otro parlante.")
 
 
 def validar(paso: Optional[Salida], auriculares: Optional[Salida]) -> Optional[str]:

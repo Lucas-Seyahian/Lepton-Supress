@@ -2,6 +2,21 @@
   "formato": 1,
   "versiones": [
     {
+      "version": "1.2.1",
+      "fecha": "2026-12-15",
+      "novedades": [
+        "Si tu voz limpia sale por otro lado (por ejemplo, mientras te escuchás para probar), ahora te avisa en naranja que en las llamadas no te están escuchando, con un botón para volver al micrófono virtual.",
+        "Esa prueba ya no queda guardada: al volver a abrir Lepton Supress, tu voz vuelve a ir a las llamadas.",
+        "Arreglamos que los parlantes de la computadora podían quedar sin sonido después de usar «Limpiar lo que escucho».",
+        "Nombres más claros: «Parlante que elegís en Meet o Zoiper» y «Dónde escuchás la llamada limpia (tus auriculares)». Las listas ahora van en «Elegir parlante y auriculares».",
+        "Al tocar «Salir» te avisa si en las llamadas te van a dejar de escuchar.",
+        "La ayuda tiene un botón para abrir la guía completa, y la guía tiene más respuestas a problemas frecuentes."
+      ],
+      "url": "https://github.com/Lucas-Seyahian/Lepton-Supress/releases/download/v1.2.1/LeptonSupress-Actualizacion-1.2.1.exe",
+      "tamano": 234302963,
+      "sha256": "419b1d9bce83cd7ce68c153c131f4f09052588ffabe3b2949872e3d1dd272f04"
+    },
+    {
       "version": "1.2.0",
       "fecha": "2026-12-14",
       "novedades": [

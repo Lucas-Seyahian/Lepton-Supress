@@ -491,17 +491,28 @@ def probar_actualizar(tmp: Path):
     # Una versión entre la vieja y la nueva (sus novedades también se muestran).
     VERSION_INTERMEDIA = VERSION_VIEJA + ".5" if VERSION_VIEJA.count(".") == 1 else \
         ".".join(VERSION_VIEJA.split(".")[:2] + [str(int(VERSION_VIEJA.split(".")[2]) + 5)])
+    # Solo si entra ESTRICTAMENTE entre la vieja y la nueva: entre versiones seguidas (por
+    # ejemplo 1.2.0 -> 1.2.1) no hay lugar, y una "intermedia" mayor que la nueva sería la
+    # que la app elige (y su descarga no existe). En ese caso se prueba solo con la nueva.
+    def _tupla(v):
+        return tuple(int(x) for x in v.split("."))
+    hay_intermedia = _tupla(VERSION_VIEJA) < _tupla(VERSION_INTERMEDIA) < _tupla(version)
+    if not hay_intermedia:
+        print(f"   (sin versión intermedia: no hay lugar entre {VERSION_VIEJA} y {version})", flush=True)
     log_act = tmp / "log 3 actualizar.txt"
     with ServidorLocal() as srv:
         nombre = EXE_ACTUALIZACION.name
         url = f"{srv.base}descargas/v{version}/{nombre}"
         info = {"formato": 1, "versiones": [
             {"version": version, "fecha": "2026-12-14", "novedades": ["Novedad de prueba nueva."],
-             "url": url, "tamano": tam, "sha256": sha},
-            {"version": VERSION_INTERMEDIA, "fecha": "2026-12-01", "novedades": ["Novedad de prueba intermedia."],
-             "url": f"{srv.base}descargas/v{VERSION_INTERMEDIA}/{nombre}", "tamano": tam, "sha256": sha},
-            {"version": VERSION_VIEJA, "fecha": "2026-11-01", "novedades": ["No se tiene que mostrar."],
-             "url": f"{srv.base}descargas/v{VERSION_VIEJA}/{nombre}", "tamano": tam, "sha256": sha}]}
+             "url": url, "tamano": tam, "sha256": sha}]
+            + ([{"version": VERSION_INTERMEDIA, "fecha": "2026-12-01", "novedades": ["Novedad de prueba intermedia."],
+                 "url": f"{srv.base}descargas/v{VERSION_INTERMEDIA}/{nombre}", "tamano": tam, "sha256": sha}]
+               if hay_intermedia else [])
+            + [{"version": VERSION_VIEJA, "fecha": "2026-11-01", "novedades": ["No se tiene que mostrar."],
+                "url": f"{srv.base}descargas/v{VERSION_VIEJA}/{nombre}", "tamano": tam, "sha256": sha}]}
+        novedades_esperadas = [["Novedad de prueba nueva."]] + (
+            [["Novedad de prueba intermedia."]] if hay_intermedia else [])
         srv.rutas["/actualizacion.json"] = (200, json.dumps(info).encode("utf-8"), {})
         srv.rutas[f"/descargas/v{version}/{nombre}"] = (200, EXE_ACTUALIZACION, {})
         prueba = json.dumps({"base": srv.base, "argumentos": ["--auto", "--log", str(log_act),
@@ -530,7 +541,7 @@ def probar_actualizar(tmp: Path):
                   str({k: res.get(k) for k in ("url", "instalada", "puede", "carpeta", "error")}))
         registrar("3. ve la versión nueva y las novedades acumuladas (la más nueva arriba, sin las viejas)",
                   res.get("estado") == "nueva" and res.get("nueva") == version
-                  and res.get("novedades") == [["Novedad de prueba nueva."], ["Novedad de prueba intermedia."]]
+                  and res.get("novedades") == novedades_esperadas
                   and res.get("boton_visible") is True, str(res.get("novedades")))
         registrar("3. bajó, verificó y abrió el instalador (diálogo de la app, «Actualizar ahora»)",
                   g.returncode == 0 and res.get("salio_bien") is True,

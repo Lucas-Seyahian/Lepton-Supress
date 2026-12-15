@@ -26,15 +26,16 @@ from lepton_supress.llamada.silencio import ApiVolumen, ErrorVolumen, GuardiaSil
 MS_POR_CUADRO_LENTO = 7.0     # igual que el micrófono (servicio.py)
 
 
-def aviso_silencio_quitado(nombre_corto: str) -> str:
-    return (f"Alguien le sacó el silencio a «{nombre_corto}»: la llamada también se está "
-            "escuchando por esos parlantes.")
+def aviso_silencio_quitado(nombre: str) -> str:
+    return (f"Se volvió a activar el sonido de «{nombre}» (por ejemplo desde el ícono de "
+            "volumen): la llamada también se está escuchando por esos parlantes. Tocá "
+            "«Silenciarlo de nuevo».")
 
 
-def aviso_no_se_pudo_silenciar(nombre_corto: str, detalle: str) -> str:
-    return (f"No pude silenciar «{nombre_corto}», así que la llamada también se va a escuchar "
-            f"por esos parlantes. Silencialo a mano desde el ícono de volumen de Windows. "
-            f"({detalle})")
+def aviso_no_se_pudo_silenciar(nombre: str) -> str:
+    """Texto para la persona. El detalle técnico va aparte, al informe (Diagnóstico)."""
+    return (f"No pude silenciar «{nombre}», así que la llamada también se va a escuchar "
+            f"por esos parlantes. Silencialo a mano desde el ícono de volumen de Windows.")
 
 
 def aviso_es_predeterminada(nombre_corto: str) -> str:
@@ -138,17 +139,16 @@ class SesionLlamada:
         self.anotar(f"Formato del loopback: {m.formato_captura}. "
                     f"Formato de los auriculares: {m.formato_salida}.")
         if self.guardia is None:
-            self.aviso_silencio = aviso_no_se_pudo_silenciar(paso.nombre,
-                                                             "control de volumen no disponible")
-            self.anotar(self.aviso_silencio)
+            self.aviso_silencio = aviso_no_se_pudo_silenciar(paso.nombre)
+            self.anotar(f"{self.aviso_silencio} (Detalle: control de volumen no disponible.)")
         else:
             try:
                 self.guardia.silenciar(paso.nombre)
                 self.anotar(f"Parlante de paso silenciado (antes estaba "
                             f"{'silenciado' if self.guardia.estaba_silenciado else 'con sonido'}).")
             except (ErrorVolumen, OSError) as e:
-                self.aviso_silencio = aviso_no_se_pudo_silenciar(paso.nombre, str(e))
-                self.anotar(self.aviso_silencio)
+                self.aviso_silencio = aviso_no_se_pudo_silenciar(paso.nombre)
+                self.anotar(f"{self.aviso_silencio} (Detalle: {e})")
         return None
 
     def apagar(self, motivo: str = "Apagado por la persona.") -> Optional[str]:
@@ -185,8 +185,10 @@ class SesionLlamada:
         try:
             self.guardia.volver_a_silenciar()
         except Exception as e:  # noqa: BLE001
-            return aviso_no_se_pudo_silenciar(self.camino.paso.nombre if self.camino.paso
-                                              else "?", str(e))
+            aviso = aviso_no_se_pudo_silenciar(self.camino.paso.nombre if self.camino.paso
+                                               else "?")
+            self.anotar(f"{aviso} (Detalle: {e})")
+            return aviso
         self.silencio_quitado = False
         self.aviso_silencio = None
         self.anotar("Parlante de paso silenciado de nuevo.")

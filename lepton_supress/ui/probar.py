@@ -26,8 +26,8 @@ SIN_SALIDAS = ("No encontramos auriculares ni parlantes. Conectá tus "
 BOTON_ACEPTAR = "Empezar a escucharme"
 # Si "Limpiar lo que escucho" está prendido, su parlante de paso no se ofrece
 # (está silenciado y por ahí llega la llamada).
-NOTA_PASO = ("«{nombre}» no aparece porque es el parlante de paso de «Limpiar lo que "
-             "escucho».")
+NOTA_PASO = ("«{nombre}» no aparece porque es el parlante elegido en Meet o Zoiper para "
+             "«Limpiar lo que escucho».")
 ANCHO = 440
 
 
@@ -42,10 +42,12 @@ def es_cable(disp) -> bool:
 
 
 def salidas_reales(d: Optional[Dispositivos]) -> list:
-    """Salidas a las que uno se puede escuchar (nunca el cable virtual)."""
+    """Salidas a las que uno se puede escuchar: nunca el cable virtual, ni (desde la
+    1.2.1) los aparatos virtuales de otros programas (Krisp, NVIDIA Broadcast...),
+    porque por ahí uno no se escucha."""
     if d is None:
         return []
-    return [s for s in d.salidas if not es_cable(s)]
+    return [s for s in d.salidas if not es_cable(s) and not s.virtual_de_terceros]
 
 
 class DialogoProbar(QDialog):
@@ -93,8 +95,6 @@ class DialogoProbar(QDialog):
                 self.nota_paso.setObjectName("suave")
         for disp in lista:
             texto = disp.nombre_corto or disp.nombre
-            if disp.virtual_de_terceros:
-                texto += " (no recomendado)"
             r = QRadioButton(texto)
             r.setToolTip(disp.nombre)
             r.setProperty("nombre", disp.nombre)

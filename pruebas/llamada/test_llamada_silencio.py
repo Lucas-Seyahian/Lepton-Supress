@@ -108,6 +108,88 @@ def test_cambiar_de_dispositivo_restaura_el_anterior(marca):
     assert api.estados == {REALTEK: False, JABRA: False}
 
 
+def test_el_paso_desaparece_y_vuelve_en_el_mismo_proceso_no_queda_mudo(marca):
+    """Caso 1 de la revisión (1.2.1): el parlante de paso desaparece con la función prendida,
+    no se le puede devolver el sonido, vuelve (todavía silenciado por Lepton) y la función se
+    prende sola en el mismo proceso. Antes se anotaba "ya estaba silenciado" y quedaba mudo."""
+    api = ApiVolumenFalsa({REALTEK: False})
+    g = GuardiaSilencio(api, marca)
+    g.silenciar(REALTEK)
+    del api.estados[REALTEK]                 # desaparece de Windows
+    assert g.restaurar()                     # no pudo: avisa...
+    assert os.path.exists(marca)             # ...y deja la marca
+    api.estados[REALTEK] = True              # vuelve, con el silencio que le puso Lepton
+    g.silenciar(REALTEK)                     # se prende sola de nuevo
+    assert g.estaba_silenciado is False      # el "cómo estaba" verdadero sale de la marca
+    with open(marca, encoding="utf-8") as f:
+        assert json.load(f) == {"nombre": REALTEK, "estaba_silenciado": False}
+    assert g.restaurar() is None
+    assert api.estados[REALTEK] is False     # al apagar vuelve a sonar
+    assert not os.path.exists(marca)
+
+
+def test_marca_pendiente_de_otro_aparato_se_restaura_antes_de_silenciar(marca):
+    with open(marca, "w", encoding="utf-8") as f:
+        json.dump({"nombre": JABRA, "estaba_silenciado": False}, f)
+    api = ApiVolumenFalsa({REALTEK: False, JABRA: True})
+    g = GuardiaSilencio(api, marca)
+    g.silenciar(REALTEK)
+    assert api.estados == {REALTEK: True, JABRA: False}
+    with open(marca, encoding="utf-8") as f:
+        assert json.load(f) == {"nombre": REALTEK, "estaba_silenciado": False}
+    g.restaurar()
+    assert api.estados == {REALTEK: False, JABRA: False}
+    assert not os.path.exists(marca)
+
+
+def test_marca_de_otro_aparato_que_ya_estaba_silenciado_no_se_toca(marca):
+    """Si la persona ya tenía silenciado ese otro aparato, no se le saca el silencio
+    y la marca no lo conserva (no hay nada que devolverle)."""
+    with open(marca, "w", encoding="utf-8") as f:
+        json.dump({"nombre": JABRA, "estaba_silenciado": True}, f)
+    api = ApiVolumenFalsa({REALTEK: False, JABRA: True})
+    g = GuardiaSilencio(api, marca)
+    g.silenciar(REALTEK)
+    assert api.estados == {REALTEK: True, JABRA: True}
+    with open(marca, encoding="utf-8") as f:
+        assert json.load(f) == {"nombre": REALTEK, "estaba_silenciado": False}
+    g.restaurar()
+    assert api.estados == {REALTEK: False, JABRA: True}
+    assert not os.path.exists(marca)
+
+
+def test_marca_de_otro_aparato_que_no_esta_se_sigue_guardando(marca):
+    """Si el otro aparato no se puede restaurar (no está), no se pierde: queda anotado."""
+    with open(marca, "w", encoding="utf-8") as f:
+        json.dump({"nombre": JABRA, "estaba_silenciado": False}, f)
+    api = ApiVolumenFalsa({REALTEK: False})          # el Jabra no está conectado
+    g = GuardiaSilencio(api, marca)
+    g.silenciar(REALTEK)
+    with open(marca, encoding="utf-8") as f:
+        datos = json.load(f)
+    assert datos["nombre"] == REALTEK
+    assert datos["otros"] == [{"nombre": JABRA, "estaba_silenciado": False}]
+    g.restaurar()
+    assert api.estados[REALTEK] is False
+    assert os.path.exists(marca)                     # sigue el Jabra pendiente
+    api.estados[JABRA] = True                        # vuelve el Jabra (silenciado)
+    msg = GuardiaSilencio(api, marca).restaurar_pendiente()
+    assert msg and "Jabra" in msg
+    assert api.estados[JABRA] is False and not os.path.exists(marca)
+
+
+def test_restaurar_pendiente_con_varios_deja_solo_lo_que_no_pudo(marca):
+    with open(marca, "w", encoding="utf-8") as f:
+        json.dump({"nombre": REALTEK, "estaba_silenciado": False,
+                   "otros": [{"nombre": JABRA, "estaba_silenciado": False}]}, f)
+    api = ApiVolumenFalsa({REALTEK: True})            # el Jabra no está
+    msg = GuardiaSilencio(api, marca).restaurar_pendiente()
+    assert "devolví el sonido" in msg and "no se pudo devolver" in msg
+    assert api.estados[REALTEK] is False
+    with open(marca, encoding="utf-8") as f:
+        assert json.load(f) == {"nombre": JABRA, "estaba_silenciado": False}
+
+
 def test_marca_de_la_version_de_prueba_tambien_se_restaura(appdata_temporal):
     """La versión de prueba dejaba la marca en prueba_llamada\\: la app nueva también la mira."""
     from lepton_supress.llamada.silencio import ruta_marca_por_defecto, ruta_marca_vieja

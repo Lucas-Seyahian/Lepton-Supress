@@ -329,8 +329,9 @@
         <li>Con el interruptor apagado, tu voz igual llega a la llamada, pero <b>sin limpiar</b>.</li>
         <li><b>Tu micrófono</b> y <b>Lo que se envía a la llamada</b>: dos barras que se mueven cuando
             hablás. Sirven para ver que todo anda.</li>
-        <li><b>Qué limpiar</b>: el modo (ver más abajo).</li>
-        <li><b>Ajustes</b>: el micrófono que se usa y otras opciones. (En la captura, la casilla «Abrir Lepton Supress al prender la computadora» aparece gris porque es de una versión de prueba; en tu computadora se puede marcar.)</li>
+        <li><b>Limpiar lo que escucho</b>: limpia lo que te llega de la llamada (ver el punto 4). Viene apagado.</li>
+        <li><b>Qué limpiar de tu micrófono</b>: el modo (ver más abajo).</li>
+        <li><b>Ajustes</b>: el micrófono que se usa y otras opciones.</li>
       </ul>
       <p>Si aparece un recuadro con un aviso, leelo: dice qué pasó y qué hacer.</p>
     </div>
@@ -347,6 +348,8 @@
      <span class="boton">Actualizar lista</span>.</p>
   <p>Si un micrófono dice <b>“(no recomendado)”</b>, es un dispositivo virtual de otro programa (por
      ejemplo Krisp o NVIDIA Broadcast): no lo elijas, elegí tu micrófono real.</p>
+  <p><b>«Lepton Supress» no aparece en esta lista, y está bien:</b> acá elegís tu micrófono de verdad (el que
+     capta tu voz). «Lepton Supress» es el micrófono que elegís en <b>Meet o Zoiper</b> (ver el punto 3).</p>
 
   <h3>b) Probá cómo suena: “Probar escuchándome”</h3>
   <div class="dos-col">
@@ -367,9 +370,11 @@
 
   <div class="aviso">
     <span class="tit">Antes de una llamada, salí del modo prueba</span>
-    <p>Mientras te escuchás, aparece un recuadro <b>“Modo prueba: te estás escuchando por…”</b>. En ese modo
-       <b>las llamadas no reciben tu voz limpia</b>. Para volver a la normalidad, tocá
-       <span class="boton">Dejar de escucharme</span> en ese recuadro.</p>
+    <p>Mientras te escuchás, aparece un recuadro naranja <b>“Tu voz limpia NO está yendo a las llamadas”</b>, el
+       estado dice <span class="boton">Modo prueba</span> y el ícono al lado del reloj muestra un punto ámbar. En
+       ese modo <b>las llamadas no reciben tu voz limpia</b>. Para volver a la normalidad, tocá
+       <span class="boton">Volver al micrófono virtual</span> en ese recuadro. Si cerrás Lepton Supress, la
+       próxima vez que lo abras ya vuelve solo a la normalidad.</p>
   </div>
 
   <h3>c) Elegí qué limpiar</h3>
@@ -470,17 +475,19 @@
      ícono al lado del reloj.</p>
   <div class="dos-col">
     <div class="texto">
-      <p><b>Cómo funciona:</b> en Meet o Zoiper elegís como <b>parlante</b> un “parlante de paso” (en general,
-         los parlantes de la computadora, por ejemplo «Altavoces (Realtek(R) Audio)»). Mientras «Limpiar lo
-         que escucho» está prendido, ese parlante queda <b>silenciado</b>: Lepton Supress toma la llamada de ahí,
-         la limpia y la manda a <b>Mis auriculares</b>. Cuando lo apagás, el parlante vuelve a quedar como
+      <p><b>Cómo funciona:</b> en Meet o Zoiper elegís como <b>parlante</b> uno que te indica la tarjeta (en
+         general, los parlantes de la computadora, por ejemplo «Altavoces (Realtek(R) Audio)»). Mientras «Limpiar
+         lo que escucho» está prendido, ese parlante queda <b>silenciado</b>: Lepton Supress toma la llamada de
+         ahí, la limpia y la manda a <b>tus auriculares</b>. Cuando lo apagás, el parlante vuelve a quedar como
          estaba.</p>
       <ol class="pasos">
-        <li>En la tarjeta <b>Limpiar lo que escucho</b>, revisá <b>Parlante de paso</b> y
-            <b>Mis auriculares</b>. Lepton Supress te sugiere los dos; si no está seguro, te pide que los elijas.
-            Si recién conectaste los auriculares, tocá <span class="boton">Actualizar lista</span>.</li>
-        <li>En Meet o Zoiper, elegí como <b>parlante</b> (salida de audio) el <b>parlante de paso</b> que dice
-            la tarjeta (ver la tabla de abajo).</li>
+        <li>En la tarjeta <b>Limpiar lo que escucho</b>, abrí <span class="boton">Elegir parlante y auriculares</span>
+            (la primera vez ya viene abierto) y revisá <b>Parlante que elegís en Meet o Zoiper</b> y
+            <b>Dónde escuchás la llamada limpia (tus auriculares)</b>. Lepton Supress te sugiere los dos; si no
+            está seguro, te pide que los elijas. Si recién conectaste los auriculares, tocá
+            <span class="boton">Actualizar lista</span>. Para cambiarlos, primero apagá «Limpiar lo que escucho».</li>
+        <li>En Meet o Zoiper, elegí como <b>parlante</b> (salida de audio) el <b>parlante elegido en Meet o
+            Zoiper</b> que dice la tarjeta (ver la tabla de abajo).</li>
         <li>Prendé el interruptor. Cuando dice <span class="boton">Limpiando</span>, la llamada te llega limpia
             a los auriculares.</li>
       </ol>
@@ -494,27 +501,37 @@
   <table class="tabla">
     <thead><tr><th style="width:22%">Programa</th><th>Dónde se elige el parlante</th></tr></thead>
     <tr><td class="sintoma">Google Meet</td>
-        <td>Antes de entrar: en la vista previa, flechita del control de la bocina y elegí el parlante de paso.
-            Durante la llamada: flechita al lado del ícono del micrófono &gt; en la fila de la bocina, elegí el
-            parlante de paso. (Según la ayuda oficial de Google Meet.)</td></tr>
+        <td>Antes de entrar: en la vista previa, flechita del control de la bocina y elegí el parlante que dice
+            la tarjeta. Durante la llamada: flechita al lado del ícono del micrófono &gt; en la fila de la bocina,
+            elegí ese parlante. (Según la ayuda oficial de Google Meet.)</td></tr>
     <tr><td class="sintoma">Zoiper</td>
-        <td>En Zoiper 5: Settings (Configuración) &gt; Audio devices &gt; en <b>“Input/ Output”</b>, elegí el
-            parlante de paso como salida (según la ayuda oficial de Zoiper 5). En otras versiones, como la 3.60, el
-            menú puede llamarse distinto y <b>no lo pudimos comprobar</b>: buscá en la configuración la parte de
-            audio o de dispositivos y elegí el parlante de paso como salida (“Output” o “Speaker”).</td></tr>
+        <td>En Zoiper 5: Settings (Configuración) &gt; Audio devices &gt; en <b>“Input/ Output”</b>, elegí como
+            salida el parlante que dice la tarjeta (según la ayuda oficial de Zoiper 5). En otras versiones, como la
+            3.60, el menú puede llamarse distinto y <b>no lo pudimos comprobar</b>: buscá en la configuración la
+            parte de audio o de dispositivos y elegí ese parlante como salida (“Output” o “Speaker”).</td></tr>
+    <tr><td class="sintoma">Zoom</td>
+        <td>Durante la reunión: flechita al lado del botón del micrófono (Silenciar) &gt; en “Seleccionar un
+            altavoz”, elegí el parlante que dice la tarjeta. Fuera de una reunión: tu foto &gt; Configuración &gt;
+            Audio &gt; Altavoz. (Según la ayuda oficial de Zoom; no lo probamos con Lepton Supress.)</td></tr>
+    <tr><td class="sintoma">Microsoft Teams</td>
+        <td>Durante la reunión: flechita al lado de Micrófono &gt; Más acciones &gt; Configuración de audio &gt;
+            Altavoz. Antes de entrar, también se elige en la pantalla previa; fuera de una reunión, en
+            Configuración &gt; Dispositivos. (Según la ayuda oficial de Microsoft; no lo probamos con Lepton
+            Supress.)</td></tr>
   </table>
 
   <h3>Para tener en cuenta</h3>
   <ul>
     <li><b>Solo saca ruido.</b> Si del otro lado hablan otras personas, se las sigue escuchando.</li>
     <li><b>Conviene usar auriculares USB o Bluetooth</b> (no los que van al mismo enchufe de los parlantes de la
-        computadora): así el parlante de paso y los auriculares son aparatos distintos. Con <b>Bluetooth</b> la
-        voz llega con un poco más de retraso.</li>
-    <li><b>Si se desconectan los auriculares</b>, la llamada se sigue escuchando por el parlante de paso. Cuando
-        los volvés a conectar, Lepton Supress sigue limpiando solo.</li>
-    <li><b>Si cerrás Lepton Supress con “Salir”</b> (te avisa antes), las llamadas siguen yendo al parlante de
-        paso y <b>no te llegan a los auriculares</b>. Volvé a abrirlo, o elegí tus auriculares como parlante en
-        Meet o Zoiper. Si lo dejaste prendido, se vuelve a prender solo cuando abrís Lepton Supress.</li>
+        computadora): así el parlante elegido en Meet o Zoiper y los auriculares son aparatos distintos. Con
+        <b>Bluetooth</b> la voz llega con un poco más de retraso.</li>
+    <li><b>Si se desconectan los auriculares</b>, la llamada se sigue escuchando por el parlante elegido en Meet o
+        Zoiper. Cuando los volvés a conectar, Lepton Supress sigue limpiando solo.</li>
+    <li><b>Si cerrás Lepton Supress con “Salir”</b> (te avisa antes), las llamadas siguen yendo al parlante elegido
+        en Meet o Zoiper (en voz alta) y <b>no te llegan a los auriculares</b>. Volvé a abrirlo, o elegí tus
+        auriculares como parlante en Meet o Zoiper. Si lo dejaste prendido, se vuelve a prender solo cuando abrís
+        Lepton Supress.</li>
     <li><b>WhatsApp Web</b> no tiene su propia opción para elegir el parlante: por ahora esta función no está
         pensada para WhatsApp Web.</li>
     <li>En <b>Opciones avanzadas</b> de la tarjeta podés elegir el motor de limpieza y tildar
@@ -539,18 +556,18 @@
             <td>Prende o apaga la limpieza (con tilde = prendida). Es lo mismo que el interruptor.</td></tr>
         <tr><td class="sintoma">Limpiar lo que escucho</td>
             <td>Prende o apaga la limpieza de lo que te llega de la llamada (ver el punto 4).</td></tr>
-        <tr><td class="sintoma">Micrófono ▸</td>
+        <tr><td class="sintoma">Mi micrófono ▸</td>
             <td><span class="boton">Automático (el que usa Windows)</span>, cada micrófono conectado, y
                 <span class="boton">Actualizar lista</span> para volver a buscarlos.</td></tr>
-        <tr><td class="sintoma">Qué limpiar ▸</td>
+        <tr><td class="sintoma">Qué limpiar de mi voz ▸</td>
             <td><span class="boton">Solo ruido</span> o <span class="boton">Ruido y voces de fondo</span>.</td></tr>
         <tr><td class="sintoma">Salir</td><td>Cierra Lepton Supress del todo (ver el aviso de abajo).</td></tr>
       </table>
     </div>
     <figure>
       <img src="../pruebas/ui/capturas/15_bandeja_menu_150.png" style="width:40mm" alt="Menú del ícono"><br><br>
-      <img src="../pruebas/ui/capturas/15b_bandeja_microfono_150.png" style="width:52mm" alt="Submenú Micrófono">
-      <figcaption>El menú y el submenú “Micrófono”.</figcaption>
+      <img src="../pruebas/ui/capturas/15b_bandeja_microfono_150.png" style="width:52mm" alt="Submenú Mi micrófono">
+      <figcaption>El menú y el submenú “Mi micrófono”.</figcaption>
     </figure>
   </div>
 
@@ -564,17 +581,21 @@
     <tr><td class="ico"><img src="../pruebas/ui/capturas/icono_normal.png" alt=""></td>
         <td><b>Sin punto:</b> está preparando la limpieza o buscando el micrófono. Esperá unos segundos.</td></tr>
     <tr><td class="ico"><img src="../pruebas/ui/capturas/icono_aviso.png" alt=""></td>
-        <td><b>Punto ámbar:</b> tu voz sale sin limpiar. Abrí la ventana y mirá el aviso.</td></tr>
+        <td><b>Punto ámbar:</b> tu voz sale sin limpiar, o estás en modo prueba (la llamada no recibe tu voz).
+            Abrí la ventana y mirá el aviso.</td></tr>
     <tr><td class="ico"><img src="../pruebas/ui/capturas/icono_error.png" alt=""></td>
         <td><b>Punto rojo:</b> hay un problema. Abrí la ventana y mirá el aviso.</td></tr>
   </table>
-  <p>Si dejás el mouse encima del ícono, también te dice el estado y qué micrófono usa.</p>
+  <p>Si dejás el mouse encima del ícono, también te dice el estado, qué micrófono usa y cómo está «Limpiar lo
+     que escucho» (por ejemplo “Lo que escucho: limpiando”).</p>
 
   <div class="aviso">
     <span class="tit">Ojo con “Salir”</span>
     <p>Si cerrás Lepton Supress con <b>Salir</b>, por el micrófono «Lepton Supress» deja de salir tu voz:
-       <b>en la llamada no te van a escuchar</b>. Volvé a abrirlo, o elegí tu micrófono normal en el programa
-       de la llamada.</p>
+       <b>en la llamada no te van a escuchar</b>. Por eso, si está limpiando tu micrófono (o «Limpiar lo que
+       escucho» está prendido), antes te pregunta: <span class="boton">Salir igual</span> o
+       <span class="boton">Cancelar</span>. Si saliste, volvé a abrirlo, o elegí tu micrófono normal en el
+       programa de la llamada.</p>
   </div>
 
   <h3>Que se abra solo al prender la computadora</h3>
@@ -617,8 +638,35 @@
           <li>Lepton Supress tiene que estar abierto (no cerrado con “Salir”) y la barra <b>Tu micrófono</b> se
               tiene que mover cuando hablás. Si no se mueve, revisá en <b>Ajustes &gt; Micrófono</b> que estén
               elegidos tus auriculares.</li>
-          <li>Fijate que no esté el recuadro <b>“Modo prueba”</b>: si está, tocá
-              <span class="boton">Dejar de escucharme</span>.</li>
+          <li>Fijate que no esté el recuadro naranja <b>“Tu voz limpia NO está yendo a las llamadas”</b>: si está,
+              tocá <span class="boton">Volver al micrófono virtual</span>.</li>
+        </ul></td></tr>
+    <tr><td class="sintoma">En Meet no aparece «Lepton Supress»</td>
+        <td><ul>
+          <li>Se busca en la lista de <b>micrófonos</b> de Meet (no en la de parlantes). Si no está, buscá
+              <b>«CABLE Output»</b>: es el mismo, todavía sin el nombre nuevo.</li>
+          <li>Recargá la página de Meet para que vuelva a leer la lista.</li>
+          <li>En la ventana de Lepton Supress, «Lepton Supress» <b>no aparece</b> en la lista de micrófonos de
+              Ajustes, y está bien: ahí se elige tu micrófono de verdad.</li>
+        </ul></td></tr>
+    <tr><td class="sintoma">Me escuchan con eco</td>
+        <td><ul>
+          <li>El eco aparece cuando la llamada sale <b>en voz alta</b> por los parlantes y tu micrófono la vuelve a
+              captar. Usá auriculares y elegilos como parlante en Meet o Zoiper (o usá «Limpiar lo que escucho»).</li>
+          <li>Si usás «Limpiar lo que escucho» y aparece el aviso <i>“Se volvió a activar el sonido de…”</i>,
+              tocá <span class="boton">Silenciarlo de nuevo</span>.</li>
+          <li>Si cerraste Lepton Supress con “Salir” o se desconectaron los auriculares, la llamada sale por los
+              parlantes de la computadora: volvé a abrirlo o reconectá los auriculares.</li>
+        </ul></td></tr>
+    <tr><td class="sintoma">No escucho la llamada</td>
+        <td><ul>
+          <li>Con «Limpiar lo que escucho» prendido, la llamada te llega a los auriculares de
+              <b>Dónde escuchás la llamada limpia</b>: revisá en <span class="boton">Elegir parlante y
+              auriculares</span> que sean los que tenés puestos.</li>
+          <li>Si la tarjeta dice <b>“Esperando tus auriculares…”</b>, conectalos: sigue sola cuando aparecen.</li>
+          <li>Si no usás «Limpiar lo que escucho», en Meet o Zoiper elegí <b>tus auriculares</b> como parlante.</li>
+          <li>Si los parlantes de la computadora quedaron sin sonido, abrí Lepton Supress: al abrirse les devuelve
+              el sonido si lo había dejado silenciado.</li>
         </ul></td></tr>
     <tr><td class="sintoma">En la llamada no encuentro «Lepton Supress» en la lista de micrófonos</td>
         <td><ul>
@@ -635,7 +683,7 @@
             elegí <b>tus auriculares</b> (ver el aviso del paso 1).</td></tr>
     <tr><td class="sintoma">Me escucho o me escuchan entrecortado</td>
         <td>Si aparece el aviso <i>“Esta computadora no llega a tiempo con «Mejor calidad». Probá «Liviano» en
-            Opciones avanzadas.”</i>: en <b>Ajustes</b>, abrí <span class="boton">Opciones avanzadas</span> y en
+            Ajustes › Opciones avanzadas (abajo de todo).”</i>: en <b>Ajustes</b>, abrí <span class="boton">Opciones avanzadas</span> y en
             <b>Motor de limpieza</b> elegí <span class="boton">Liviano (para PCs más lentas)</span>. También
             ayuda cerrar otros programas pesados.</td></tr>
     <tr><td class="sintoma">Se corta mi propia voz</td>
@@ -652,6 +700,25 @@
               <span class="boton">Abrir Lepton Supress al prender la computadora</span>.</li>
           <li>Si abajo dice <i>“Está desactivado desde el Administrador de tareas de Windows. Marcalo para volver
               a activarlo.”</i>, marcá la casilla de nuevo.</li>
+        </ul></td></tr>
+    <tr><td class="sintoma">Lepton Supress no abre o no aparece el ícono</td>
+        <td><ul>
+          <li>Puede que ya esté abierto: buscá el ícono en los íconos ocultos (flechita <b>^</b> al lado del reloj).
+              Si lo abrís de nuevo desde el acceso directo, se muestra la ventana que ya estaba abierta.</li>
+          <li>Al prender la computadora arranca <b>sin abrir la ventana</b>, solo con el ícono.</li>
+          <li>Si aparece <b>“No se pudo abrir Lepton Supress”</b>, avisale a la persona que te pasó el instalador
+              (ver Soporte).</li>
+          <li>Si nada de eso funciona, volvé a instalarlo con <b>Instalar Lepton Supress.exe</b>: tu configuración
+              se conserva.</li>
+        </ul></td></tr>
+    <tr><td class="sintoma">La actualización no se pudo hacer</td>
+        <td><ul>
+          <li>Si dice <i>“No pude bajar la actualización…”</i> o <i>“La descarga llegó incompleta o dañada…”</i>:
+              revisá que haya internet y probá de nuevo más tarde (Ayuda &gt; Buscar actualizaciones).</li>
+          <li>Si aparece la pantalla <b>“No se pudo actualizar”</b>, Lepton Supress se vuelve a abrir con la versión
+              que tenías. Esa pantalla muestra un archivo: mandáselo a la persona que te pasó el instalador.</li>
+          <li>También podés actualizar con <b>Instalar Lepton Supress.exe</b> de la versión nueva (ver
+              “Actualizar con el instalador”).</li>
         </ul></td></tr>
     <tr><td class="sintoma">Aparece un aviso rojo “Hay un problema” o “Se desconectó el micrófono”</td>
         <td>Leé lo que dice el aviso. Si desconectaste los auriculares, volvé a conectarlos y prendé de nuevo la

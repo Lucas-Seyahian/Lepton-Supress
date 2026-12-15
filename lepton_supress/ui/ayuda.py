@@ -1,10 +1,11 @@
 """
-Instructivo "Cómo conectar Lepton Supress con Meet, Zoom o Teams".
+Instructivo "Cómo conectar Lepton Supress con Meet, Zoom, Teams o Zoiper".
 
 Se usa de dos formas: como panel dentro de la ventana (cuando falta el
 micrófono virtual) y como ventanita de ayuda (botón "Ayuda", que además tiene
-el bloque "Acerca de" con el logo de Lepton Sistemas, la versión y el botón
-"Buscar actualizaciones").
+un bloque corto de "Limpiar lo que escucho" con el botón "Abrir la guía
+completa" (si el PDF está instalado) y el bloque "Acerca de" con el logo de
+Lepton Sistemas, la versión y el botón "Buscar actualizaciones").
 
 El micrófono virtual (VB-CABLE) lo instala el instalador de Lepton Supress. La
 app en sí no descarga ni instala nada: solo explica y ofrece abrir la página
@@ -32,7 +33,14 @@ from lepton_supress.version import __version__
 
 URL_VB_CABLE = "https://vb-audio.com/Cable/"
 
-TITULO = "Cómo conectar Lepton Supress con Meet, Zoom o Teams"
+TITULO = "Cómo conectar Lepton Supress con Meet, Zoom, Teams o Zoiper"
+
+# Bloque corto de "Limpiar lo que escucho" y acceso a la guía en PDF (solo en la ventanita de Ayuda).
+LLAMADA_TITULO = "Limpiar lo que escucho:"
+LLAMADA_TEXTO = ("en Meet o Zoiper elegí como parlante el que dice la tarjeta; la llamada te "
+                 "llega limpia a tus auriculares.")
+BOTON_GUIA = "Abrir la guía completa"
+NOMBRE_GUIA = "Guía de Lepton Supress.pdf"
 
 INTRO = ("Lepton Supress limpia tu voz y la entrega a un «micrófono virtual». "
          "Meet, Zoom o Teams toman tu voz limpia desde ahí.")
@@ -116,9 +124,32 @@ def etiqueta_logo_lepton(parent: Optional[QWidget] = None) -> Optional[QLabel]:
     return etiqueta
 
 
+def ruta_guia() -> Optional[str]:
+    """La guía en PDF: la instalada (al lado de app\\, en la carpeta del programa) o, al
+    correr desde el proyecto, la de guia\\. None si no está (entonces no hay botón)."""
+    raiz = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    for ruta in (os.path.join(os.path.dirname(raiz), NOMBRE_GUIA),     # instalada
+                 os.path.join(raiz, "guia", NOMBRE_GUIA)):              # proyecto
+        if os.path.isfile(ruta):
+            return ruta
+    return None
+
+
 def abrir_enlace(url: str) -> None:
     """Abre la página en el navegador. (Las pruebas la reemplazan.)"""
     QDesktopServices.openUrl(QUrl(url))
+
+
+def abrir_archivo(ruta: str) -> None:
+    """Abre un archivo con el programa de Windows (el PDF de la guía). (Las pruebas la reemplazan.)"""
+    QDesktopServices.openUrl(QUrl.fromLocalFile(ruta))
+
+
+def _abrir_guia() -> None:
+    import lepton_supress.ui.ayuda as m
+    ruta = m.ruta_guia()
+    if ruta:
+        m.abrir_archivo(ruta)
 
 
 def _abrir(url: str) -> None:
@@ -249,6 +280,21 @@ class DialogoAyuda(QDialog):
         capa.setContentsMargins(14, 14, 14, 14)
         self.panel = PanelConexion(falta_cable=falta_cable)
         capa.addWidget(self.panel)
+
+        # "Limpiar lo que escucho" en dos líneas y la guía completa (si está instalada).
+        mas = Tarjeta()
+        self.texto_llamada = QLabel(f"<b>{LLAMADA_TITULO}</b> {LLAMADA_TEXTO}")
+        self.texto_llamada.setTextFormat(Qt.RichText)
+        self.texto_llamada.setWordWrap(True)
+        mas.capa.addWidget(self.texto_llamada)
+        self.boton_guia = QPushButton(BOTON_GUIA)
+        self.boton_guia.clicked.connect(_abrir_guia)
+        self.boton_guia.setVisible(ruta_guia() is not None)
+        fila_guia = QHBoxLayout()
+        fila_guia.addStretch(1)
+        fila_guia.addWidget(self.boton_guia)
+        mas.capa.addLayout(fila_guia)
+        capa.addWidget(mas)
 
         # Acerca de: logo original de Lepton Sistemas (sin agrandar).
         acerca = Tarjeta("Acerca de")

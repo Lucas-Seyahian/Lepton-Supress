@@ -349,14 +349,17 @@ PARLANTES_MIC = "Altavoces (Realtek(R) Audio)"     # la misma salida en el servi
 
 
 def test_el_paso_no_puede_ser_la_salida_de_probar_escuchandome(abrir):
-    v, ll = abrir({"salida": PARLANTES_MIC})
+    v, ll = abrir()
     t = v.tarjeta_llamada
     assert esperar(lambda: t.salidas is not None and v.dispositivos is not None)
+    i = v.combo_salida.findData(PARLANTES_MIC)        # modo prueba (no se guarda al cerrar)
+    v.combo_salida.setCurrentIndex(i)
+    v.combo_salida.activated.emit(i)
     assert v.modo_prueba
     assert t.prender() is False
     assert _prenderes(ll) == []
     assert "Probar escuchándome" in t.aviso_error.texto.text()
-    assert "Dejar de escucharme" in t.aviso_error.texto.text()
+    assert "Volver al micrófono virtual" in t.aviso_error.texto.text()
 
 
 def test_con_la_llamada_prendida_probar_no_ofrece_el_paso(abrir):
@@ -396,7 +399,7 @@ def test_item_de_la_bandeja(abrir, ruta_cfg):
     assert esperar(lambda: t.salidas is not None)
     textos = [a.text() for a in v.bandeja.menu.actions() if a.text()]
     assert L.TITULO in textos
-    assert textos.index(L.TITULO) < textos.index("Micrófono")
+    assert textos.index(L.TITULO) < textos.index("Mi micrófono")
     accion = v.bandeja.accion_llamada
     assert accion.isCheckable() and not accion.isChecked()
     accion.trigger()
@@ -462,6 +465,106 @@ def test_salir_desde_afuera_no_pregunta(abrir):
     assert esperar(lambda: t.situacion == "limpiando")
     v.salir()
     assert v.dialogo_salir is None and ll.cerrado
+
+
+def test_salir_avisa_tambien_si_se_limpia_el_microfono(abrir):
+    """Con el micrófono limpiando hacia el micrófono virtual, "Salir" avisa; con las dos
+    funciones prendidas, un solo aviso con los dos textos."""
+    v, ll = abrir(bandeja=True)
+    t = v.tarjeta_llamada
+    assert esperar(lambda: t.salidas is not None and v.dispositivos is not None)
+    v.encender()
+    assert esperar(lambda: v.situacion == "limpiando")
+    v.bandeja.pedir_salir.emit()
+    caja = v.dialogo_salir
+    assert caja is not None
+    assert caja.text() == ("Si salís, en Meet o Zoiper no te van a escuchar por «CABLE Output» "
+                           "hasta que vuelvas a abrirlo.")
+    assert caja.boton_si.text() == "Salir igual" and caja.boton_no.text() == "Cancelar"
+    caja.boton_no.click()
+    assert esperar(lambda: v.dialogo_salir is None)
+    t.prender()
+    assert esperar(lambda: t.situacion == "limpiando")
+    v.bandeja.pedir_salir.emit()
+    caja = v.dialogo_salir
+    partes = caja.text().split("\n\n")
+    assert len(partes) == 2
+    assert partes[0].startswith("Si salís, en Meet o Zoiper")
+    assert partes[1] == L.SALIR_TEXTO.format(paso=PARLANTES)
+    caja.boton_no.click()
+    assert esperar(lambda: v.dialogo_salir is None)
+
+
+def test_al_abrir_pide_devolver_el_sonido_pendiente_antes_de_prender(abrir):
+    v, ll = abrir({"llamada_activa": True, "llamada_paso": PARLANTES,
+                   "llamada_auriculares": AURICULARES})
+    t = v.tarjeta_llamada
+    assert esperar(lambda: t.situacion == "limpiando")
+    assert ("restaurar",) in ll.ordenes
+    assert ll.ordenes.index(("restaurar",)) < ll.ordenes.index(_prenderes(ll)[0])
+
+
+def test_plegable_de_aparatos(abrir):
+    # Sin aparatos elegidos todavía: viene abierto.
+    v, ll = abrir()
+    t = v.tarjeta_llamada
+    assert esperar(lambda: t.salidas is not None)
+    assert t.boton_aparatos.text() == "Elegir parlante y auriculares"
+    assert t.aparatos.isVisibleTo(t)
+    assert t.combo_paso.isVisibleTo(t) and t.etiqueta_pasos.isVisibleTo(t)
+    # Prendida: el aviso de que hay que apagar para cambiar se ve, no solo al pasar el mouse.
+    t.prender()
+    assert esperar(lambda: t.situacion == "limpiando")
+    assert t.etiqueta_bloqueado.isVisibleTo(t)
+    assert t.etiqueta_bloqueado.text() == ("Para cambiar de aparato, primero apagá «Limpiar lo "
+                                           "que escucho».")
+    # El interruptor, el estado y el medidor siguen afuera del plegable.
+    for w in (t.interruptor, t.etiqueta_estado):
+        assert not t.aparatos.isAncestorOf(w)
+    t.mostrar_aparatos(False)
+    esperar(lambda: False, 0.3)
+    assert not t.aparatos.isVisibleTo(t)          # si la persona lo cierra, no insiste
+    t.apagar()
+    assert esperar(lambda: t.situacion == "apagado")
+    assert not t.etiqueta_bloqueado.isVisibleTo(t)
+
+
+def test_plegable_cerrado_si_los_aparatos_estan_bien(abrir):
+    v, ll = abrir({"llamada_paso": PARLANTES, "llamada_auriculares": AURICULARES})
+    t = v.tarjeta_llamada
+    assert esperar(lambda: t.salidas is not None)
+    esperar(lambda: False, 0.3)
+    assert not t.aparatos.isVisibleTo(t)
+    t.mostrar_aparatos(True)
+    assert t.aparatos.isVisibleTo(t)
+
+
+def test_plegable_se_abre_si_falta_un_aparato(abrir):
+    ll = LS.ServicioLlamadaSimulado()
+    ll.desconectar(AURICULARES)
+    v, _ = abrir({"llamada_activa": True, "llamada_paso": PARLANTES,
+                  "llamada_auriculares": AURICULARES}, servicio_llamada=ll)
+    t = v.tarjeta_llamada
+    assert esperar(lambda: t.situacion == "esperando")
+    assert t.aparatos.isVisibleTo(t)
+
+
+def test_texto_del_icono_de_la_bandeja_con_lo_que_escucho(abrir):
+    v, ll = abrir(bandeja=True)
+    t = v.tarjeta_llamada
+    assert esperar(lambda: t.salidas is not None)
+    assert esperar(lambda: v.bandeja.icono.toolTip().endswith(" · Lo que escucho: apagado"))
+    t.prender()
+    assert esperar(lambda: v.bandeja.icono.toolTip().endswith(" · Lo que escucho: limpiando"))
+    assert len(v.bandeja.icono.toolTip()) <= 127
+
+
+def test_textos_de_la_tarjeta():
+    assert L.T_PASO == "Parlante que elegís en Meet o Zoiper"
+    assert L.T_AURICULARES == "Dónde escuchás la llamada limpia (tus auriculares)"
+    assert L.T_PASO_AYUDA == (
+        "Elegí este mismo nombre como parlante (salida de audio) en Meet o Zoiper. Mientras "
+        "esto esté prendido no va a sonar: la llamada te llega limpia a tus auriculares.")
 
 
 def test_el_nombre_viejo_no_aparece_en_la_funcion_nueva():

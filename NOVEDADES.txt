@@ -15,6 +15,14 @@ Cómo se escribe:
 Después de escribirlas: empaquetado\publicar.py (ver el README, "Cómo sacar una
 versión nueva").
 
+[1.2.1]
+- Si tu voz limpia sale por otro lado (por ejemplo, mientras te escuchás para probar), ahora te avisa en naranja que en las llamadas no te están escuchando, con un botón para volver al micrófono virtual.
+- Esa prueba ya no queda guardada: al volver a abrir Lepton Supress, tu voz vuelve a ir a las llamadas.
+- Arreglamos que los parlantes de la computadora podían quedar sin sonido después de usar «Limpiar lo que escucho».
+- Nombres más claros: «Parlante que elegís en Meet o Zoiper» y «Dónde escuchás la llamada limpia (tus auriculares)». Las listas ahora van en «Elegir parlante y auriculares».
+- Al tocar «Salir» te avisa si en las llamadas te van a dejar de escuchar.
+- La ayuda tiene un botón para abrir la guía completa, y la guía tiene más respuestas a problemas frecuentes.
+
 [1.2.0]
 - Nuevo: «Limpiar lo que escucho». Saca el ruido de fondo de la otra persona en la llamada, para que la escuches más clara en tus auriculares. Viene apagado: se prende en la ventana de Lepton Supress o en el menú del ícono junto al reloj.
 - Para usarlo, en Meet o en Zoiper elegís como parlante el que te indica Lepton Supress, y escuchás la llamada limpia en tus auriculares.

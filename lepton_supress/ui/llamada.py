@@ -19,6 +19,10 @@ Reglas (decisiones del coordinador):
     avisa, y cuando vuelven a aparecer sigue sola. La elección guardada no se
     cambia sola.
   - Lo técnico (motor, "Escuchar sin limpiar", números) va en "Opciones avanzadas".
+  - Desde la 1.2.1, los pasos y las dos listas van en el plegable «Elegir parlante y
+    auriculares», que se abre solo si faltan elegir los aparatos o hay un problema con
+    ellos. En pantalla el parlante de paso se llama «Parlante que elegís en Meet o
+    Zoiper» (en el código sigue siendo "paso").
 """
 
 from __future__ import annotations
@@ -42,10 +46,14 @@ from lepton_supress.ui.widgets import Aviso, Interruptor, Medidor, Punto, Tarjet
 # ---------------------------------------------------------------------------- textos
 TITULO = "Limpiar lo que escucho"
 T_LLEGA = "Lo que llega de la llamada"
-T_PASO = "Parlante de paso"
-T_PASO_AYUDA = ("Es el que elegís como parlante en Meet o Zoiper. Mientras esto está "
-                "prendido queda silenciado: la llamada la escuchás en tus auriculares.")
-T_AURICULARES = "Mis auriculares"
+# En el código se sigue llamando "paso" (parlante de paso); en pantalla, desde la 1.2.1:
+T_PASO = "Parlante que elegís en Meet o Zoiper"
+T_PASO_AYUDA = ("Elegí este mismo nombre como parlante (salida de audio) en Meet o Zoiper. "
+                "Mientras esto esté prendido no va a sonar: la llamada te llega limpia a "
+                "tus auriculares.")
+T_AURICULARES = "Dónde escuchás la llamada limpia (tus auriculares)"
+T_AURICULARES_CORTO = "tus auriculares"     # en los textos, si todavía no hay nada elegido
+T_APARATOS = "Elegir parlante y auriculares"   # plegable con los pasos y las dos listas
 T_ELEGI = "Elegí de la lista…"
 T_SIN_SUGERENCIA = ("No pude saber solo cuáles son los parlantes de la computadora: elegilos "
                     "de la lista (al pasar el mouse por cada uno dice qué tipo de aparato es).")
@@ -55,7 +63,7 @@ T_NO_CONECTADO = "{nombre} (no conectado)"
 T_PASOS = ("1) En Meet o Zoiper, elegí «{paso}» como parlante.\n"
            "2) Prendé «Limpiar lo que escucho».\n"
            "3) Escuchás la llamada en tus auriculares, sin el ruido de fondo.")
-T_SIN_PASO = "el parlante de paso"
+T_SIN_PASO = "el parlante elegido en Meet o Zoiper"
 T_SOLO_RUIDO = ("Saca el ruido de fondo de la otra persona. Si del otro lado hablan otras "
                 "personas, se las sigue escuchando.")
 T_CAMBIAR_APAGADO = "Para cambiar de aparato, primero apagá «Limpiar lo que escucho»."
@@ -83,23 +91,25 @@ SITUACIONES = {
     "esperando": ("Esperando tus auriculares…", estilo.AMBAR,
                   "Conectá «{aur}». Mientras tanto, la llamada se escucha por «{paso}». "
                   "Cuando los conectes, sigo solo."),
-    "esperando_paso": ("Esperando el parlante de paso…", estilo.AMBAR,
+    "esperando_paso": ("Esperando el parlante elegido en Meet o Zoiper…", estilo.AMBAR,
                        "No encuentro «{paso}». Cuando aparezca, sigo solo."),
     "error": ("Error", estilo.ROJO, "Mirá el aviso de abajo."),
 }
 TEXTO_BANDEJA = {
     "apagado": "Apagado", "preparando": "Preparando…", "limpiando": "Limpiando",
     "comparar": "Sin limpiar (para comparar)", "sin_limpiar": "Sin limpiar",
-    "esperando": "Esperando tus auriculares", "esperando_paso": "Esperando el parlante de paso",
+    "esperando": "Esperando tus auriculares", "esperando_paso": "Esperando el parlante",
     "error": "Hay un problema",
 }
+# Se suma al texto del ícono de la bandeja (al pasar el mouse).
+BANDEJA_PREFIJO = "Lo que escucho: "
 
 ERROR_TITULO = "No se pudo prender «Limpiar lo que escucho»"
 ALERTA_TITULO = "Para tener en cuenta"
 INFO_TITULO = "Limpiar lo que escucho"
 
-CRUZADO = ("«{nombre}» se está usando para «Probar escuchándome». Elegí otro parlante de paso, "
-           "o tocá «Dejar de escucharme» arriba.")
+CRUZADO = ("«{nombre}» se está usando para «Probar escuchándome». Elegí otro parlante, "
+           "o tocá «Volver al micrófono virtual» arriba.")
 
 GLOBO_DESCONECTADO_TITULO = "Se desconectaron tus auriculares"
 GLOBO_DESCONECTADO = ("Mientras tanto, la llamada se escucha por «{paso}». Cuando vuelvas a "
@@ -110,11 +120,11 @@ GLOBO_FALTAN = ("«{aur}» no está conectado: la llamada se escucha por «{paso
 GLOBO_ERROR_TITULO = "Lepton Supress no puede limpiar lo que escuchás"
 
 # Salir con la función prendida (decisión del coordinador: avisar, con opción de cancelar).
+# La ventana arma un solo aviso si también se está limpiando el micrófono.
 SALIR_TITULO = "¿Salir de Lepton Supress?"
-SALIR_TEXTO = ("«Limpiar lo que escucho» está prendido. Mientras Lepton Supress esté cerrada, "
-               "las llamadas no van a llegar a tus auriculares: Meet o Zoiper las mandan a "
-               "«{paso}».\n\nPara escucharlas en los auriculares sin Lepton Supress, elegí tus "
-               "auriculares como parlante en Meet o Zoiper.")
+SALIR_TEXTO = ("«Limpiar lo que escucho» está prendido. Si salís, las llamadas se van a escuchar "
+               "por «{paso}» (los parlantes de la computadora, en voz alta), no por tus "
+               "auriculares. Para evitarlo, en Meet o Zoiper elegí tus auriculares como parlante.")
 SALIR_SI = "Salir igual"
 SALIR_NO = "Cancelar"
 
@@ -159,6 +169,10 @@ class TarjetaLlamada(Tarjeta):
         self._buscar.setInterval(int(intervalo_buscar * 1000))
         self._buscar.timeout.connect(self.actualizar_salidas)
         self._cargar()
+        # Al abrir: si de una vez anterior quedó un parlante silenciado (por ejemplo, se apagó
+        # la computadora con esto prendido), se le devuelve el sonido. Va primero en la cola
+        # del puente (hilo aparte): no traba la ventana y pasa antes de cualquier "prender".
+        self.puente.restaurar_pendiente()
         self.puente.arrancar()
 
     # ================================================================ armado
@@ -221,46 +235,74 @@ class TarjetaLlamada(Tarjeta):
         linea.setStyleSheet(f"color: {estilo.BORDE};")
         self.capa.addWidget(linea)
 
+        # Plegable con los pasos y las dos listas (para que la ventana no sea tan larga).
+        # Viene abierto solo si faltan elegir los aparatos o hay un problema con ellos.
+        self.boton_aparatos = QToolButton()
+        self.boton_aparatos.setObjectName("plegable")
+        self.boton_aparatos.setText(T_APARATOS)
+        self.boton_aparatos.setCheckable(True)
+        self.boton_aparatos.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.boton_aparatos.setArrowType(Qt.RightArrow)
+        self.boton_aparatos.toggled.connect(self.mostrar_aparatos)
+        self.capa.addWidget(self.boton_aparatos)
+        self.aparatos = QWidget()
+        pa = QVBoxLayout(self.aparatos)
+        pa.setContentsMargins(0, 0, 0, 0)
+        pa.setSpacing(8)
+
         self.etiqueta_pasos = QLabel()
         self.etiqueta_pasos.setWordWrap(True)
-        self.capa.addWidget(self.etiqueta_pasos)
+        pa.addWidget(self.etiqueta_pasos)
+
+        # Con la función prendida las listas están bloqueadas: se dice a la vista por qué.
+        self.etiqueta_bloqueado = QLabel(T_CAMBIAR_APAGADO)
+        self.etiqueta_bloqueado.setWordWrap(True)
+        self.etiqueta_bloqueado.setStyleSheet(f"color: {estilo.AVISO_INFO[2]}; font-weight: 600;")
+        self.etiqueta_bloqueado.setVisible(False)
+        pa.addWidget(self.etiqueta_bloqueado)
 
         fila = QHBoxLayout()
-        fila.addWidget(QLabel(T_PASO))
-        fila.addStretch(1)
+        titulo_paso = QLabel(T_PASO)
+        titulo_paso.setWordWrap(True)
+        fila.addWidget(titulo_paso, 1)
         self.boton_actualizar = QPushButton(T_ACTUALIZAR)
         self.boton_actualizar.setToolTip(T_ACTUALIZAR_AYUDA)
         self.boton_actualizar.clicked.connect(self.actualizar_salidas)
-        fila.addWidget(self.boton_actualizar)
-        self.capa.addLayout(fila)
+        fila.addWidget(self.boton_actualizar, 0, Qt.AlignVCenter)
+        pa.addLayout(fila)
         self.combo_paso = QComboBox()
         self.combo_paso.setAccessibleName(T_PASO)
         self.combo_paso.setPlaceholderText(T_ELEGI)
         self.combo_paso.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.combo_paso.setMinimumContentsLength(20)
         self.combo_paso.activated.connect(self._paso_elegido)
-        self.capa.addWidget(self.combo_paso)
+        pa.addWidget(self.combo_paso)
         ayuda = QLabel(T_PASO_AYUDA)
         ayuda.setObjectName("suave")
         ayuda.setWordWrap(True)
-        self.capa.addWidget(ayuda)
+        pa.addWidget(ayuda)
         self.etiqueta_sin_sugerencia = QLabel(T_SIN_SUGERENCIA)
         self.etiqueta_sin_sugerencia.setWordWrap(True)
         self.etiqueta_sin_sugerencia.setStyleSheet(f"color: {estilo.AVISO_ALERTA[2]};")
         self.etiqueta_sin_sugerencia.setVisible(False)
-        self.capa.addWidget(self.etiqueta_sin_sugerencia)
-        self.capa.addWidget(QLabel(T_AURICULARES))
+        pa.addWidget(self.etiqueta_sin_sugerencia)
+        titulo_aur = QLabel(T_AURICULARES)
+        titulo_aur.setWordWrap(True)
+        pa.addWidget(titulo_aur)
         self.combo_aur = QComboBox()
         self.combo_aur.setAccessibleName(T_AURICULARES)
         self.combo_aur.setPlaceholderText(T_ELEGI)
         self.combo_aur.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.combo_aur.setMinimumContentsLength(20)
         self.combo_aur.activated.connect(self._aur_elegido)
-        self.capa.addWidget(self.combo_aur)
+        pa.addWidget(self.combo_aur)
         nota = QLabel(T_SOLO_RUIDO)
         nota.setObjectName("suave")
         nota.setWordWrap(True)
-        self.capa.addWidget(nota)
+        pa.addWidget(nota)
+        self.aparatos.setVisible(False)
+        self.capa.addWidget(self.aparatos)
+        self._motivo_abrir: Optional[str] = None   # por qué se abrió solo el plegable
 
         self.boton_avanzadas = QToolButton()
         self.boton_avanzadas.setObjectName("plegable")
@@ -518,6 +560,37 @@ class TarjetaLlamada(Tarjeta):
         self.boton_avanzadas.setArrowType(Qt.DownArrow if si else Qt.RightArrow)
         self.v._visible(self.avanzadas, si)
 
+    def mostrar_aparatos(self, si: bool) -> None:
+        """Abre o cierra el plegable «Elegir parlante y auriculares»."""
+        if self.boton_aparatos.isChecked() != si:
+            self.boton_aparatos.setChecked(si)
+            return
+        self.boton_aparatos.setArrowType(Qt.DownArrow if si else Qt.RightArrow)
+        self.v._visible(self.aparatos, si)
+
+    def motivo_para_abrir_aparatos(self) -> Optional[str]:
+        """Por qué hay que mostrar las listas (o None si no hace falta): todavía no se
+        eligieron los aparatos, o hay un problema con ellos (no están, o no se pueden usar)."""
+        cfg = self.v.cfg
+        if self._problema_local or self.situacion == "error":
+            return "problema"
+        if self.situacion in ("esperando", "esperando_paso"):
+            return "falta"
+        if self.salidas is None:
+            return None             # todavía no llegó la lista: no se sabe
+        if not cfg.llamada_paso or not cfg.llamada_auriculares:
+            return "sin_elegir"
+        if self._salida(cfg.llamada_paso) is None or self._salida(cfg.llamada_auriculares) is None:
+            return "falta"
+        return None
+
+    def _abrir_aparatos_si_hace_falta(self) -> None:
+        """Lo abre solo cuando aparece un motivo nuevo (si la persona lo cierra, no insiste)."""
+        motivo = self.motivo_para_abrir_aparatos()
+        if motivo is not None and motivo != self._motivo_abrir:
+            self.mostrar_aparatos(True)
+        self._motivo_abrir = motivo
+
     # ================================================================ volver solo
     def _puede_arrancar_solo(self) -> bool:
         """¿Ya se puede avisar que falta un aparato? Con --bandeja (al prender la
@@ -598,7 +671,7 @@ class TarjetaLlamada(Tarjeta):
             or self.auriculares_elegidos()
         # El parlante de paso con su nombre completo: es el que se ve en Meet y en Zoiper.
         return (paso if paso else T_SIN_PASO,
-                nombre_corto(aur) if aur else T_AURICULARES.lower())
+                nombre_corto(aur) if aur else T_AURICULARES_CORTO)
 
     def calcular_situacion(self) -> str:
         e = self.estado
@@ -654,7 +727,11 @@ class TarjetaLlamada(Tarjeta):
             w.setEnabled(not bloqueado)
             w.setToolTip(T_CAMBIAR_APAGADO if bloqueado else
                          (T_ACTUALIZAR_AYUDA if w is self.boton_actualizar else ""))
+        if self.etiqueta_bloqueado.isHidden() == bloqueado:
+            self.etiqueta_bloqueado.setVisible(bloqueado)
+            self.v._ajustar_luego()
         self._poner_pasos()
+        self._abrir_aparatos_si_hace_falta()
 
         # Avisos.
         error = self._problema_local or (e.error if (e is not None and sit == "error") else None)
@@ -717,6 +794,11 @@ class TarjetaLlamada(Tarjeta):
 
     def texto_salir(self) -> str:
         return SALIR_TEXTO.format(paso=self._nombres()[0])
+
+    def texto_bandeja(self) -> str:
+        """Para el texto del ícono de la bandeja: «Lo que escucho: limpiando», etc."""
+        texto = TEXTO_BANDEJA.get(self.situacion, self.situacion)
+        return BANDEJA_PREFIJO + texto[:1].lower() + texto[1:]
 
     def cerrar(self, espera: float = 8.0) -> None:
         """Al salir: apaga (el parlante de paso vuelve a como estaba). La elección guardada queda."""

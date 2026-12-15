@@ -67,6 +67,10 @@ class PuenteLlamada(QObject):
     def volver_a_silenciar(self) -> int:
         return self._encolar(("silenciar",))
 
+    def restaurar_pendiente(self) -> int:
+        """Devolver el sonido a un parlante que quedó silenciado de una vez anterior."""
+        return self._encolar(("restaurar",))
+
     def cerrar(self, espera: float = 8.0) -> bool:
         """Apaga (el parlante de paso vuelve a como estaba) y termina el hilo."""
         if self._hilo.ident is None and not self._terminado.is_set():
@@ -118,6 +122,10 @@ class PuenteLlamada(QObject):
                     self._llamar("sin_limpiar", c.poner_sin_limpiar, pedido[1])
                 elif tipo == "silenciar":
                     self._llamar("silenciar", c.volver_a_silenciar)
+                elif tipo == "restaurar":
+                    funcion = getattr(c, "restaurar_pendiente", None)
+                    if funcion is not None:
+                        self._llamar("restaurar_pendiente", funcion)
                 self._hechos += 1
             if listar:
                 listar = False
