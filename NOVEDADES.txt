@@ -15,6 +15,10 @@ Cómo se escribe:
 Después de escribirlas: empaquetado\publicar.py (ver el README, "Cómo sacar una
 versión nueva").
 
+[1.2.2]
+- Arreglamos que «Calibrar» fallaba con el cartel «No se pudo calibrar».
+- Si alguna vez no se puede calibrar, ahora el cartel explica qué hacer.
+
 [1.2.1]
 - Si tu voz limpia sale por otro lado (por ejemplo, mientras te escuchás para probar), ahora te avisa en naranja que en las llamadas no te están escuchando, con un botón para volver al micrófono virtual.
 - Esa prueba ya no queda guardada: al volver a abrir Lepton Supress, tu voz vuelve a ir a las llamadas.

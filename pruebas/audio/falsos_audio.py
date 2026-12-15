@@ -178,6 +178,8 @@ class BackendFalso:
         self.puentes_abiertos = 0
         self.aperturas = []
         self.grabaciones = []
+        self.falla_grabacion = None    # excepción que tira abrir_grabacion (None = abre bien)
+        self.hilos_grabacion = []      # en qué hilo se abrió cada grabación
 
     def mic_desconectado(self):
         return (self.desconectar_mic_tras is not None
@@ -193,6 +195,9 @@ class BackendFalso:
         return PuenteFalso(self, proceso, idx_entrada, idx_salida)
 
     def abrir_grabacion(self, idx, al_cuadro):
+        if self.falla_grabacion is not None:
+            raise self.falla_grabacion       # como Windows/PortAudio al no poder abrir
+        self.hilos_grabacion.append(threading.get_ident())
         return GrabacionFalsa(self, idx, al_cuadro)
 
 

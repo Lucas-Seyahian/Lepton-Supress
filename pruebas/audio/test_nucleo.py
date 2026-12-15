@@ -289,6 +289,48 @@ def test_calibracion_con_servicio_activo(cerrar_despues):
     assert n.foto().activo
 
 
+def test_calibracion_con_puente_abierto_en_modo_apagado(cerrar_despues):
+    """Como en la app real: el puente queda abierto con el interruptor apagado
+    (MODO_APAGADO) y se calibra encima. La grabación se abre en el hilo de la
+    calibración (por eso la de verdad tiene que iniciar COM en ese hilo) y el
+    puente sigue andando con el mismo micrófono."""
+    n = nucleo(fabrica=F.fabrica_ganancia)
+    cerrar_despues(n)
+    n.iniciar(Config(modo=MODO_APAGADO))
+    assert esperar(lambda: n.foto().activo and not n.foto().cargando)
+    assert n.backend.puentes_abiertos == 1
+    _, _, nivel, error = _calibrar(n, Config(modo=MODO_RUIDO))
+    assert error is None and nivel == pytest.approx(ENTRADA_DB - 6.0, abs=0.3)
+    assert n.backend.grabaciones == [27]                     # el mismo Jabra del puente
+    assert n.backend.hilos_grabacion != [threading.get_ident()]
+    e = n.foto()
+    assert e.activo and e.microfono == F.JABRA_MIC and e.error is None and e.aviso is None
+    assert n.backend.puentes_abiertos == 1
+
+
+def test_calibracion_con_puente_abierto_si_no_se_puede_abrir_explica_que_hacer(cerrar_despues):
+    n = nucleo(fabrica=F.fabrica_ganancia)
+    cerrar_despues(n)
+    n.iniciar(Config(modo=MODO_APAGADO))
+    assert esperar(lambda: n.foto().activo)
+    n.backend.falla_grabacion = RuntimeError(
+        "Error starting stream: Unanticipated host error [PaErrorCode -9999]")
+    _, _, nivel, error = _calibrar(n, Config(modo=MODO_RUIDO))
+    assert nivel is None
+    assert error.startswith("No pude escuchar tu micrófono «Jabra EVOLVE 20 MS» para calibrar.")
+    assert "probá de nuevo" in error and "Salir" in error
+    # el detalle técnico queda al final, como antes
+    assert error.endswith("(Detalle técnico: RuntimeError: Error starting stream: "
+                          "Unanticipated host error [PaErrorCode -9999])")
+    # la voz sigue pasando: el puente no se tocó
+    assert n.foto().activo and n.foto().error is None and n.backend.puentes_abiertos == 1
+    # y se puede volver a calibrar
+    n.backend.falla_grabacion = None
+    n.mensajes.clear()
+    _, _, nivel, error = _calibrar(n, Config(modo=MODO_RUIDO))
+    assert error is None and nivel is not None
+
+
 def test_calibracion_sin_voz(cerrar_despues):
     n = nucleo(medir=F.medir_nada)
     cerrar_despues(n)

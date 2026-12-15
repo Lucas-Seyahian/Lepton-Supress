@@ -61,6 +61,15 @@ def aviso_no_se_pudo_abrir(elegido: str, en_uso: str) -> str:
             f"programa?). Sigo con «{nombre_corto(en_uso)}».")
 
 
+def _mensaje_no_abre_calibracion(nombre_mic: str, e: Exception) -> str:
+    """La calibración no pudo abrir el micrófono (por ejemplo, otro programa lo
+    tomó en modo exclusivo o se desconectó justo). Qué hacer, y el detalle al final."""
+    return (f"No pude escuchar tu micrófono «{nombre_corto(nombre_mic)}» para calibrar. "
+            "Revisá que esté conectado y probá de nuevo. Si sigue pasando, cerrá "
+            "Lepton Supress (clic derecho en el ícono junto al reloj › Salir), "
+            f"volvé a abrirlo y calibrá otra vez. (Detalle técnico: {type(e).__name__}: {e})")
+
+
 def _abrir_error(e: Exception) -> str:
     return ("No pude abrir el micrófono o la salida de audio. Puede que otro "
             "programa lo esté usando en modo exclusivo o que se haya desconectado. "
@@ -415,7 +424,10 @@ class NucleoServicio:
                     cola.put_nowait(c)
                 except queue.Full:
                     pass
-            grabacion = self.backend.abrir_grabacion(mic.dispositivo.indice, al_cuadro)
+            try:
+                grabacion = self.backend.abrir_grabacion(mic.dispositivo.indice, al_cuadro)
+            except Exception as e:  # noqa: BLE001
+                raise _ErrorUsuario(_mensaje_no_abre_calibracion(mic.dispositivo.nombre, e))
             total = max(1, int(round(segundos * SAMPLE_RATE / FRAME)))
             hechos = 0
             ultimo_aviso = 0.0

@@ -2,6 +2,17 @@
   "formato": 1,
   "versiones": [
     {
+      "version": "1.2.2",
+      "fecha": "2026-12-15",
+      "novedades": [
+        "Arreglamos que «Calibrar» fallaba con el cartel «No se pudo calibrar».",
+        "Si alguna vez no se puede calibrar, ahora el cartel explica qué hacer."
+      ],
+      "url": "https://github.com/Lucas-Seyahian/Lepton-Supress/releases/download/v1.2.2/LeptonSupress-Actualizacion-1.2.2.exe",
+      "tamano": 234305207,
+      "sha256": "755069067babbd06133ed3a1386555bd4fda6153a748bb9652cc85b625e71584"
+    },
+    {
       "version": "1.2.1",
       "fecha": "2026-12-15",
       "novedades": [

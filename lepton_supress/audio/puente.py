@@ -318,12 +318,49 @@ class PuenteAudio:
             self._contado = False
 
 
+S_OK, S_FALSE = 0, 1
+COINIT_MULTITHREADED = 0x0
+
+
+def iniciar_com_del_hilo() -> bool:
+    """
+    Inicia COM de Windows en el hilo actual. True si quedó iniciado por esta
+    llamada (hay que devolverlo con `terminar_com_del_hilo` en el MISMO hilo).
+
+    Por qué: PortAudio (WASAPI) necesita COM iniciado en el hilo que abre y
+    arranca un flujo. PortAudio lo inicia solo en el hilo donde se inicializó
+    (el que leyó la lista de dispositivos). Si se abre un flujo desde otro hilo
+    sin COM, falla al arrancar con "Unanticipated host error" y un texto viejo
+    de WDM-KS que no tiene nada que ver. Le pasaba a la calibración (su propio
+    hilo) cuando el puente ya estaba abierto, o sea, casi siempre.
+    """
+    try:
+        import ctypes
+        r = ctypes.windll.ole32.CoInitializeEx(None, COINIT_MULTITHREADED)
+    except Exception:       # no es Windows o no hay ole32: no hay nada que hacer
+        return False
+    # S_FALSE = ya estaba iniciado en este hilo (igual hay que devolverlo).
+    # Otro valor (por ejemplo, el hilo ya usa otro modo de COM): no se toca.
+    return r in (S_OK, S_FALSE)
+
+
+def terminar_com_del_hilo() -> None:
+    try:
+        import ctypes
+        ctypes.windll.ole32.CoUninitialize()
+    except Exception:
+        pass
+
+
 class Grabacion:
-    """Solo captura del micrófono (para calibrar). Entrega cuadros de 480."""
+    """Solo captura del micrófono (para calibrar). Entrega cuadros de 480.
+    Se abre desde el hilo de la calibración (no el que inicializó PortAudio):
+    por eso inicia COM en ese hilo (ver `iniciar_com_del_hilo`)."""
 
     def __init__(self, idx_entrada: int, al_cuadro: Callable[[np.ndarray], None]):
         import sounddevice as sd
         self._al_cuadro = al_cuadro
+        self._hilo_com = threading.get_ident() if iniciar_com_del_hilo() else None
         _sumar_abierto(1)
         self._contado = True
         try:
@@ -351,6 +388,11 @@ class Grabacion:
         if self._contado:
             _sumar_abierto(-1)
             self._contado = False
+        # COM se devuelve en el mismo hilo que lo inició (si se cierra desde
+        # otro, se deja: Windows lo libera cuando termina ese hilo).
+        if getattr(self, "_hilo_com", None) == threading.get_ident():
+            self._hilo_com = None
+            terminar_com_del_hilo()
 
 
 class BackendSounddevice:
